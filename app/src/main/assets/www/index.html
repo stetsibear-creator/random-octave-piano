@@ -73,6 +73,8 @@ header{display:grid;grid-template-columns:196px minmax(0,1fr) 196px;grid-templat
   #info b{color:var(--fg)}
   #info [hidden]{display:none}
   #quick{display:grid;grid-area:quick;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+  #moreSounds{font-size:1.1rem;line-height:1.15}
+  #moreSounds small{display:block;font-size:.8rem;font-weight:400}
   #piano{flex:0 0 min(280px,36vh)}
   .b{font-size:.75rem}
 }
@@ -80,6 +82,7 @@ header{display:grid;grid-template-columns:196px minmax(0,1fr) 196px;grid-templat
   #info{display:none}
   header{gap:8px}
   header .ctl{height:56px}
+  #moreSounds small{display:none}
 }
 #shade{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:9;display:none}
 #panel{position:absolute;top:0;right:0;bottom:0;width:min(440px,100%);background:var(--panel);overflow-y:auto;
@@ -112,11 +115,11 @@ details p{margin:0 0 10px;overflow-wrap:anywhere}
     <button id="pedal" class="ctl" type="button" aria-pressed="false">Pedal</button>
   </div>
   <div class="read"><div id="out">&nbsp;</div><div id="sub" role="status">Tap a key. Right note, random octave.</div><div id="hz" class="up">&nbsp;</div></div>
-  <p id="info" class="up"><b>Replay</b>: tap to hear the last note again, or hold it.<br><b>Pedal</b>: keeps notes ringing. Tap it to lock it on.<br><span id="rangeText"></span> Middle C is in octave 4.<span id="lowNote" hidden><br>Low pure tones are hard to hear on a phone speaker.</span></p>
+  <p id="info" class="up"><b>Replay</b>: plays the last note again while you hold it.<br><b>Pedal</b>: keeps notes ringing. Tap it to lock it on.<br><b>More sounds</b>: your own mix. Double-tap to change it.<br><span id="rangeText"></span> Middle C is in octave 4.<span id="lowNote" hidden><br>Low pure tones are hard to hear on a phone speaker.</span></p>
   <div id="quick" class="up" role="group" aria-label="Sound">
     <button id="onlyPiano" class="ctl" type="button">Piano</button>
     <button id="onlyPure" class="ctl" type="button">Pure tone</button>
-    <button id="moreSounds" class="ctl" type="button">More sounds</button>
+    <button id="moreSounds" class="ctl" type="button">More sounds<small id="mix"></small></button>
   </div>
   <div class="right">
     <button id="game" class="ctl" type="button" aria-pressed="false">Game</button>
@@ -131,7 +134,7 @@ details p{margin:0 0 10px;overflow-wrap:anywhere}
   <div id="panel" role="dialog" aria-modal="true" aria-labelledby="ttl">
     <div class="top"><h2 id="ttl">Settings</h2><button id="close" type="button">Done</button></div>
     <h3>Sounds</h3>
-    <p class="hint">Pick one, or several to get a random one on each key press.</p>
+    <p class="hint">This is your More sounds mix. Pick one, or several to get a random one on each key press.</p>
     <div id="list"></div>
     <h3>Octave range</h3>
     <p class="hint">A regular piano runs from A0 to C8. Recommended: 1 to 7, where it has all 12 notes. You can go from 0 to 8.</p>
@@ -184,17 +187,23 @@ details p{margin:0 0 10px;overflow-wrap:anywhere}
   var BY_ID={}; SOUNDS.forEach(function(s){BY_ID[s.id]=s});
   var OCT_MIN=0, OCT_MAX=8, STORE="rop.settings.v1";
 
-  var settings={sounds:["piano"],names:true,lo:2,hi:6};
+  var settings={sounds:["piano"],mode:"piano",loadout:null,names:true,lo:2,hi:6};
   try{
     var saved=JSON.parse(localStorage.getItem(STORE));
     if(saved){
       var ok=(saved.sounds||[]).filter(function(id){return BY_ID[id]});
-      if(ok.length) settings.sounds=ok;
+      var mix=(saved.loadout||[]).filter(function(id){return BY_ID[id]});
+      var plain=ok.length===1&&(ok[0]==="piano"||ok[0]==="pure");
+      if(mix.length) settings.loadout=mix; else if(ok.length&&!plain) settings.loadout=ok.slice();
+      if(["piano","pure","mine"].indexOf(saved.mode)>=0) settings.mode=saved.mode;
+      else if(ok.length) settings.mode=plain?ok[0]:"mine";
       if(typeof saved.names==="boolean") settings.names=saved.names;
       var oct=function(o){return Number.isInteger(o)&&o>=OCT_MIN&&o<=OCT_MAX};
       if(oct(saved.lo)&&oct(saved.hi)&&saved.lo<=saved.hi){ settings.lo=saved.lo; settings.hi=saved.hi; }
     }
   }catch(e){}
+  if(settings.mode==="mine"&&!settings.loadout) settings.mode="piano";
+  settings.sounds=settings.mode==="mine"?settings.loadout.slice():[settings.mode];
   function save(){ try{localStorage.setItem(STORE,JSON.stringify(settings))}catch(e){} }
 
   var $=function(id){return document.getElementById(id)};
@@ -409,22 +418,19 @@ details p{margin:0 0 10px;overflow-wrap:anywhere}
     showPedal();
   }
 
-  // ---- replay: tap to hear the last note again, hold to keep it going
-  var replayAt=0;
+  // ---- replay: works like a key holding the last note
   function replayPress(){
     if(!lastPick) return;
     if(replayVoice) kill(replayVoice);
-    replayVoice=play(lastPick); replayAt=performance.now();
-    sustain(replayVoice);
+    replayVoice=play(lastPick);
+    if(pedalOn()) sustain(replayVoice);
     $("replay").classList.add("on");
   }
-  function replayLift(cancelled){
+  function replayLift(){
     $("replay").classList.remove("on");
     var v=replayVoice; replayVoice=null;
     if(!v) return;
-    if(pedalOn()) keep(v);
-    else if(!cancelled&&performance.now()-replayAt<400) limit(v,1200);
-    else kill(v);
+    if(pedalOn()) keep(v); else if(v.out) kill(v); else limit(v,300);
   }
 
   // a button that acts for as long as it is held
@@ -547,32 +553,40 @@ details p{margin:0 0 10px;overflow-wrap:anywhere}
   SOUNDS.forEach(function(s){
     var label=document.createElement("label"); label.className="opt";
     var box=document.createElement("input"); box.type="checkbox"; box.id="snd-"+s.id;
-    box.checked=settings.sounds.indexOf(s.id)>=0;
+    box.checked=(settings.loadout||["piano"]).indexOf(s.id)>=0;
     box.addEventListener("change",function(){
       var picked=SOUNDS.filter(function(x){return $("snd-"+x.id).checked}).map(function(x){return x.id});
       if(!picked.length){ box.checked=true; return; }   // at least one sound stays on
-      settings.sounds=picked; save(); showQuick(); preload().catch(function(){});
+      settings.loadout=picked; useMode("mine");
     });
     label.appendChild(box); label.appendChild(document.createTextNode(s.name));
     $("list").appendChild(label);
   });
   // the sound buttons on the upright screen
   function showQuick(){
-    var one=settings.sounds.length===1?settings.sounds[0]:"", more=one!=="piano"&&one!=="pure";
-    [["onlyPiano",one==="piano"],["onlyPure",one==="pure"],["moreSounds",more]].forEach(function(x){
-      $(x[0]).classList.toggle("on",x[1]); $(x[0]).setAttribute("aria-pressed",x[1]);
+    [["onlyPiano","piano"],["onlyPure","pure"],["moreSounds","mine"]].forEach(function(x){
+      var on=settings.mode===x[1];
+      $(x[0]).classList.toggle("on",on); $(x[0]).setAttribute("aria-pressed",on);
     });
-    $("moreSounds").textContent=!more?"More sounds":one?BY_ID[one].name:settings.sounds.length+" sounds";
+    var mix=settings.loadout;
+    $("mix").textContent=!mix?"tap to pick":mix.length>2?mix.length+" sounds":mix.map(function(id){return BY_ID[id].name}).join(" + ");
     $("lowNote").hidden=settings.sounds.indexOf("pure")<0;
   }
-  function useOnly(id){
-    settings.sounds=[id]; save();
-    SOUNDS.forEach(function(s){ $("snd-"+s.id).checked=s.id===id });
-    showQuick(); preload().catch(function(){});
+  function useMode(mode){
+    settings.mode=mode;
+    settings.sounds=mode==="mine"?settings.loadout.slice():[mode];
+    save(); showQuick(); preload().catch(function(){});
   }
-  $("onlyPiano").addEventListener("click",function(){ useOnly("piano") });
-  $("onlyPure").addEventListener("click",function(){ useOnly("pure") });
-  $("moreSounds").addEventListener("click",function(){ openPanel(true) });
+  $("onlyPiano").addEventListener("click",function(){ useMode("piano") });
+  $("onlyPure").addEventListener("click",function(){ useMode("pure") });
+  // tap: play my mix. Double tap: change it in settings.
+  var moreAt=0;
+  $("moreSounds").addEventListener("click",function(){
+    var now=performance.now(), twice=now-moreAt<450;
+    moreAt=twice?0:now;
+    if(settings.loadout) useMode("mine");
+    if(twice||!settings.loadout) openPanel(true);
+  });
   showQuick();
   function applyNames(){ piano.classList.toggle("nonames",!settings.names) }
   $("names").checked=settings.names;
