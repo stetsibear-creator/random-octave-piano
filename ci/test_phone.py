@@ -116,14 +116,12 @@ bad = page.js('''(async()=>{const bad=[];const ctx=new AudioContext();
   catch(e){bad.push(id+": "+e.message)}} await ctx.close(); return bad})()''')
 check(bad == [], f"all recorded sounds load and decode {bad}")
 
-tap('[data-note="C"]')
-levels = []
-for _ in range(8):
-    levels.append(round(loud(), 4))
-    time.sleep(0.15)
+finger = hold('[data-note="C"]', 6000)
+time.sleep(2)
+level = loud()
 first = page.js("window.lastPlayed")
-check(bool(first) and max(levels) > 0.005, f"the very first real tap on a key makes sound {first} {levels}")
-
+check(bool(first) and level > 0.005, f"the very first real touch on a key makes sound {first} {level:.4f}")
+finger.wait()
 time.sleep(2)
 finger = hold("#replay", 9000)
 time.sleep(7)

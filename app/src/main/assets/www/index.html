@@ -442,7 +442,7 @@ details p{margin:0 0 10px;overflow-wrap:anywhere}
     delete held[id];
     var still=Object.keys(held).some(function(k){return held[k].pick.note===v.pick.note});
     if(!still) keyEls[v.pick.note.n].classList.remove("down");
-    if(pedalOn()) keep(v); else kill(v);
+    if(pedalOn()) keep(v); else if(v.out) kill(v); else limit(v,300);   // not loaded yet: still play it briefly
   }
 
   // ---- guess-the-note game
