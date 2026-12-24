@@ -1,0 +1,156 @@
+"""Drives the installed app on a virtual phone: real touches through adb, checks through WebView debugging."""
+import json, subprocess, sys, time, urllib.request
+import websocket
+
+PKG = "com.fatherman.randomoctavepiano"
+TAP = '''const C=window.AudioContext, mk=C.prototype.createDynamicsCompressor;
+C.prototype.createDynamicsCompressor=function(){const n=mk.call(this),a=this.createAnalyser();a.fftSize=8192;n.connect(a);
+ window.loud=()=>{const d=new Float32Array(a.fftSize);a.getFloatTimeDomainData(d);return Math.sqrt(d.reduce((s,v)=>s+v*v,0)/d.length)};return n};
+window.errs=[];addEventListener("error",e=>errs.push(String(e.message)));
+addEventListener("unhandledrejection",e=>errs.push(String(e.reason)));
+addEventListener("pointerdown",e=>{window.lastDown=[e.clientX,e.clientY]},true);'''
+fails = []
+
+
+def check(ok, text):
+    print(("ok   " if ok else "FAIL ") + text, flush=True)
+    if not ok:
+        fails.append(text)
+
+
+def adb(*args, out=False):
+    run = subprocess.run(["adb", *args], capture_output=True, check=True)
+    return run.stdout if out else run.stdout.decode(errors="replace")
+
+
+class Page:
+    def __init__(self):
+        for _ in range(60):
+            found = [w.split("@")[-1] for w in adb("shell", "cat /proc/net/unix").split()
+                     if "webview_devtools_remote" in w]
+            if found:
+                adb("forward", "tcp:9222", "localabstract:" + found[-1])
+                try:
+                    pages = json.load(urllib.request.urlopen("http://127.0.0.1:9222/json", timeout=5))
+                    url = [p for p in pages if "androidplatform" in p.get("url", "")][0]["webSocketDebuggerUrl"]
+                    self.ws = websocket.create_connection(url, timeout=60, suppress_origin=True)
+                    self.n = 0
+                    return
+                except Exception as error:
+                    print("waiting for page:", error)
+            time.sleep(2)
+        raise SystemExit("the app's page never appeared")
+
+    def send(self, method, **params):
+        self.n += 1
+        self.ws.send(json.dumps({"id": self.n, "method": method, "params": params}))
+        while True:
+            reply = json.loads(self.ws.recv())
+            if reply.get("id") == self.n:
+                return reply.get("result", {})
+
+    def js(self, code):
+        result = self.send("Runtime.evaluate", expression=code, awaitPromise=True, returnByValue=True)
+        if "exceptionDetails" in result:
+            raise RuntimeError(code + " -> " + json.dumps(result["exceptionDetails"])[:400])
+        return result["result"].get("value")
+
+
+def start():
+    adb("shell", "am", "start", "-W", "-n", PKG + "/.MainActivity")
+    time.sleep(5)
+    page = Page()
+    page.send("Page.enable")
+    page.send("Page.addScriptToEvaluateOnNewDocument", source=TAP)
+    page.send("Page.reload")
+    time.sleep(4)
+    page.js("window.pianoReady")
+    return page
+
+
+page = start()
+width, height, scale = page.js("[innerWidth, innerHeight, devicePixelRatio]")
+check(width > height, f"opens sideways ({width}x{height} at {scale}x)")
+
+# Where is the page on the screen? Tap the middle of the screen and see where the page felt it.
+png = adb("exec-out", "screencap", "-p", out=True)
+screen_w, screen_h = int.from_bytes(png[16:20], "big"), int.from_bytes(png[20:24], "big")
+adb("shell", "input", "tap", str(screen_w // 2), str(screen_h // 2))
+time.sleep(1)
+down = page.js("window.lastDown")
+off_x, off_y = screen_w // 2 - down[0] * scale, screen_h // 2 - down[1] * scale
+check(height * scale >= screen_h - 4, f"full screen: page {height * scale:.0f} of {screen_h} pixels high")
+
+
+def point(selector):
+    x, y, w, h = page.js(f"(()=>{{const r=document.querySelector('{selector}').getBoundingClientRect();return [r.x,r.y,r.width,r.height]}})()")
+    fx, fy = (0.3, 0.85) if "data-note" in selector else (0.5, 0.5)
+    return str(int(off_x + (x + w * fx) * scale)), str(int(off_y + (y + h * fy) * scale))
+
+
+def tap(selector):
+    adb("shell", "input", "tap", *point(selector))
+
+
+def hold(selector, ms):
+    x, y = point(selector)
+    return subprocess.Popen(["adb", "shell", "input", "swipe", x, y, x, y, str(ms)])
+
+
+loud = lambda: page.js("window.loud()")
+
+# Every packed sound must load from inside the app and decode on Android.
+bad = page.js('''(async()=>{const bad=[];const ctx=new AudioContext();
+ for(const id of Object.keys(window.SOUNDS)){try{const pack=await (await fetch("s/"+id+".json")).json();
+  for(const b64 of Object.values(pack)){const bytes=Uint8Array.from(atob(b64),c=>c.charCodeAt(0));
+   const buf=await ctx.decodeAudioData(bytes.buffer); if(!(buf.duration>0.1)) throw new Error("empty");}}
+  catch(e){bad.push(id+": "+e.message)}} await ctx.close(); return bad})()''')
+check(bad == [], f"all recorded sounds load and decode {bad}")
+
+tap('[data-note="C"]')
+time.sleep(0.4)
+first = page.js("window.lastPlayed")
+check(bool(first) and loud() > 0.005, f"a real tap on a key makes sound {first}")
+
+time.sleep(2)
+finger = hold("#replay", 9000)
+time.sleep(7)
+check(loud() > 0.01, "finger held on Replay: note still going after 7 s")
+finger.wait()
+time.sleep(1)
+check(loud() < 0.003, "finger lifted from Replay: silent")
+
+tap("#pedal")
+time.sleep(0.5)
+check(page.js("document.querySelector('#pedal').textContent") == "Pedal on", "tapping Pedal locks it on")
+tap('[data-note="E"]')
+time.sleep(5)
+check(loud() > 0.01, "locked pedal keeps the note after 5 s")
+
+adb("shell", "input", "keyevent", "KEYCODE_HOME")
+time.sleep(3)
+check(page.js("document.hidden") is True and loud() < 0.003, "leaving the app stops the sound")
+adb("shell", "am", "start", "-W", "-n", PKG + "/.MainActivity")
+time.sleep(3)
+
+with open("out/screen.png", "wb") as f:
+    f.write(adb("exec-out", "screencap", "-p", out=True))
+tap("#gear")
+time.sleep(1)
+tap("#regular")
+time.sleep(1)
+with open("out/settings.png", "wb") as f:
+    f.write(adb("exec-out", "screencap", "-p", out=True))
+saved = page.js("localStorage.getItem('rop.settings.v1')")
+check(bool(saved) and '"hi":7' in saved, f"a setting is saved {saved}")
+check(page.js("window.errs") == [], f"no page errors {page.js('window.errs')}")
+
+time.sleep(8)
+adb("shell", "am", "force-stop", PKG)
+time.sleep(2)
+page = start()
+after = page.js("localStorage.getItem('rop.settings.v1')")
+check(after == saved, "settings survive closing the app")
+
+print("ALL PASSED" if not fails else f"{len(fails)} FAILED")
+sys.exit(1 if fails else 0)
