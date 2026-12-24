@@ -3,8 +3,8 @@ import json, subprocess, sys, time, urllib.request
 import websocket
 
 PKG = "com.fatherman.randomoctavepiano"
-TAP = '''const C=window.AudioContext, mk=C.prototype.createDynamicsCompressor;
-C.prototype.createDynamicsCompressor=function(){const n=mk.call(this),a=this.createAnalyser();a.fftSize=8192;n.connect(a);
+TAP = '''const C=window.AudioContext, mk=C.prototype.createWaveShaper;
+C.prototype.createWaveShaper=function(){const n=mk.call(this),a=this.createAnalyser();a.fftSize=8192;n.connect(a);
  window.loud=()=>{const d=new Float32Array(a.fftSize);a.getFloatTimeDomainData(d);return Math.sqrt(d.reduce((s,v)=>s+v*v,0)/d.length)};return n};
 window.errs=[];addEventListener("error",e=>errs.push(String(e.message)));
 addEventListener("unhandledrejection",e=>errs.push(String(e.reason)));
@@ -274,6 +274,8 @@ time.sleep(1)
 turn(False)
 finger = hold('[data-note="F"]', 3000)
 time.sleep(1.5)
+check("px" in page.js("document.body.style.backgroundImage"), "upright: all the colors are fitted above the keys")
+check(0.3 < (page.js("window.lastTrim") or 0) < 30, f"the note's volume is evened out (x{page.js('window.lastTrim')})")
 with open("out/colors.png", "wb") as f:
     f.write(adb("exec-out", "screencap", "-p", out=True))
 finger.wait()
