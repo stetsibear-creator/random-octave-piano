@@ -96,7 +96,7 @@ def locate(name):
     check("visible=true" not in bars and "visible=false" in bars, f"{name}: full screen, phone bars hidden")
     camera = 160 if screen_h > screen_w else 4
     check(height * scale >= screen_h - camera, f"{name}: page {height * scale:.0f} of {screen_h} pixels high")
-    fits = page.js("""(()=>[...document.querySelectorAll('header button,[data-note],#out,#sub')].every(e=>{
+    fits = page.js("""(()=>[...document.querySelectorAll('header button,[data-note],#out,#sub,#title')].every(e=>{
         const r=e.getBoundingClientRect();return r.left>=0&&r.top>=0&&r.right<=innerWidth+1&&r.bottom<=innerHeight+1}))()""")
     check(fits, f"{name}: every button and key is on screen ({width}x{height})")
 
@@ -128,6 +128,19 @@ finger = hold('[data-note="G"]', 5000)
 time.sleep(2)
 check(loud() > 0.005, "upright: a touch on a key makes sound")
 finger.wait()
+# Upright: keys of normal length at the bottom, sound buttons above them.
+key_w, key_h, below = page.js("""(()=>{const k=document.querySelector('.w').getBoundingClientRect();
+  return [k.width,k.height,innerHeight-k.bottom]})()""")
+check(3.5 <= key_h / key_w <= 6 and below < 24, f"upright: keys {key_h / key_w:.1f} times as long as wide, {below:.0f} px from the bottom")
+for button, sound in (("#onlyPure", "pure"), ("#onlyPiano", "piano")):
+    tap(button)
+    time.sleep(1.5)
+    finger = hold('[data-note="A"]', 4000)
+    time.sleep(1.5)
+    played, level = page.js("window.lastPlayed"), loud()
+    check(played["sound"] == sound and level > 0.005, f"upright: {sound} button, then a key, plays {sound} ({level:.3f})")
+    finger.wait()
+    time.sleep(1)
 before = page.js("window.lastPlayed")
 turn(True)
 check(page.js("innerWidth > innerHeight"), "turned sideways: the piano turns with it")

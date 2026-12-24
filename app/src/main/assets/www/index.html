@@ -51,11 +51,35 @@ header{display:grid;grid-template-columns:196px minmax(0,1fr) 196px;grid-templat
 .w.good,.b.good{background:#2e8b57;color:#fff}
 .w.bad,.b.bad{background:#c0453b;color:#fff}
 #piano.nonames span{visibility:hidden}
+.up{display:none}
+/* upright: normal-length keys at the bottom, big controls and text above them */
 @media (orientation:portrait){
-  body{justify-content:center}
-  header{grid-template-columns:1fr 1fr;grid-template-areas:"read read" "left right"}
-  #piano{flex:0 1 min(64vh,540px)}
+  body{justify-content:flex-end;gap:14px}
+  header{flex:1;min-height:0;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:auto minmax(0,1fr) auto auto auto;
+    grid-template-areas:"title title gear" "read read read" "info info info" "quick quick quick" "replay pedal game";gap:14px 8px;align-items:stretch}
+  .left,.right{display:contents}
+  #replay{grid-area:replay}
+  #pedal{grid-area:pedal}
+  #game{grid-area:game}
+  #gear{grid-area:gear;justify-self:end;width:64px;height:64px;border-radius:16px}
+  #gear svg{width:34px;height:34px}
+  header .ctl{min-width:0;height:72px;font-size:1.3rem;border-radius:16px;padding:0 6px}
+  #title{display:block;grid-area:title;align-self:center;margin:0;font-size:2rem}
+  .read{display:flex;flex-direction:column;justify-content:center;min-height:0;overflow:hidden}
+  #out{font-size:min(7rem,13vh)}
+  #sub{font-size:1.3rem}
+  #hz{display:block;color:var(--muted);font-size:1.3rem;min-height:1.3em;font-variant-numeric:tabular-nums}
+  #info{display:block;grid-area:info;margin:0;text-align:center;color:var(--muted);font-size:1rem;line-height:1.5}
+  #info b{color:var(--fg)}
+  #info [hidden]{display:none}
+  #quick{display:grid;grid-area:quick;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+  #piano{flex:0 0 min(280px,36vh)}
   .b{font-size:.75rem}
+}
+@media (orientation:portrait) and (max-height:700px){
+  #info{display:none}
+  header{gap:8px}
+  header .ctl{height:56px}
 }
 #shade{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:9;display:none}
 #panel{position:absolute;top:0;right:0;bottom:0;width:min(440px,100%);background:var(--panel);overflow-y:auto;
@@ -82,11 +106,18 @@ details p{margin:0 0 10px;overflow-wrap:anywhere}
 </head>
 <body>
 <header>
+  <h1 id="title" class="up">Octaves</h1>
   <div class="left">
     <button id="replay" class="ctl" type="button" disabled>Replay</button>
     <button id="pedal" class="ctl" type="button" aria-pressed="false">Pedal</button>
   </div>
-  <div class="read"><div id="out">&nbsp;</div><div id="sub" role="status">Tap a key. Right note, random octave.</div></div>
+  <div class="read"><div id="out">&nbsp;</div><div id="sub" role="status">Tap a key. Right note, random octave.</div><div id="hz" class="up">&nbsp;</div></div>
+  <p id="info" class="up"><b>Replay</b>: tap to hear the last note again, or hold it.<br><b>Pedal</b>: keeps notes ringing. Tap it to lock it on.<br><span id="rangeText"></span> Middle C is in octave 4.<span id="lowNote" hidden><br>Low pure tones are hard to hear on a phone speaker.</span></p>
+  <div id="quick" class="up" role="group" aria-label="Sound">
+    <button id="onlyPiano" class="ctl" type="button">Piano</button>
+    <button id="onlyPure" class="ctl" type="button">Pure tone</button>
+    <button id="moreSounds" class="ctl" type="button">More sounds</button>
+  </div>
   <div class="right">
     <button id="game" class="ctl" type="button" aria-pressed="false">Game</button>
     <button id="gear" type="button" aria-label="Settings">
@@ -235,6 +266,7 @@ details p{margin:0 0 10px;overflow-wrap:anywhere}
     }
     return {sound:snd,oct:oct,midi:12*(oct+1)+note.s,note:note,near:near};
   }
+  function hertz(midi){ $("hz").textContent=midi===undefined?"\u00a0":(440*Math.pow(2,(midi-69)/12)).toFixed(1)+" Hz" }
   function describe(p){ return "Octave "+p.oct+" \u00b7 "+p.sound.name+(p.near?" (closest it can play)":"") }
 
   function makeSource(v,buffer,row){
@@ -427,7 +459,7 @@ details p{margin:0 0 10px;overflow-wrap:anywhere}
     if(held[id]) return;
     if(game){ answer(note); return; }
     var pick=choose(note);
-    out.textContent=note.n+pick.oct; sub.textContent=describe(pick);
+    out.textContent=note.n+pick.oct; sub.textContent=describe(pick); hertz(pick.midi);
     lastPick=pick; $("replay").disabled=false;
     var v=play(pick); held[id]=v;
     keyEls[note.n].classList.add("down");
@@ -453,7 +485,7 @@ details p{margin:0 0 10px;overflow-wrap:anywhere}
     unmark(); stopAll();
     game.target=lastPick=choose(NOTES[rand(NOTES.length)]);
     $("replay").disabled=false;
-    out.textContent="?"; sub.textContent="Which note? "+score();
+    out.textContent="?"; sub.textContent="Which note? "+score(); hertz();
     limit(play(game.target),1800);
   }
   function answer(note){
@@ -463,7 +495,7 @@ details p{margin:0 0 10px;overflow-wrap:anywhere}
     if(right) game.right++;
     else keyEls[note.n].classList.add("bad");
     keyEls[t.note.n].classList.add("good");
-    out.textContent=t.note.n+t.oct;
+    out.textContent=t.note.n+t.oct; hertz(t.midi);
     sub.textContent=(right?"Right. ":"No, you tapped "+note.n+". ")+score();
     game.timer=setTimeout(nextRound,right?1200:2200);
   }
@@ -472,7 +504,7 @@ details p{margin:0 0 10px;overflow-wrap:anywhere}
     var b=$("game");
     if(game){
       clearTimeout(game.timer);
-      out.textContent="\u00a0"; sub.textContent="Game over. "+score();
+      out.textContent="\u00a0"; sub.textContent="Game over. "+score(); hertz();
       game=null;
     }else game={right:0,total:0};
     b.textContent=game?"End game":"Game"; b.classList.toggle("on",!!game); b.setAttribute("aria-pressed",!!game);
@@ -519,16 +551,35 @@ details p{margin:0 0 10px;overflow-wrap:anywhere}
     box.addEventListener("change",function(){
       var picked=SOUNDS.filter(function(x){return $("snd-"+x.id).checked}).map(function(x){return x.id});
       if(!picked.length){ box.checked=true; return; }   // at least one sound stays on
-      settings.sounds=picked; save(); preload().catch(function(){});
+      settings.sounds=picked; save(); showQuick(); preload().catch(function(){});
     });
     label.appendChild(box); label.appendChild(document.createTextNode(s.name));
     $("list").appendChild(label);
   });
+  // the sound buttons on the upright screen
+  function showQuick(){
+    var one=settings.sounds.length===1?settings.sounds[0]:"", more=one!=="piano"&&one!=="pure";
+    [["onlyPiano",one==="piano"],["onlyPure",one==="pure"],["moreSounds",more]].forEach(function(x){
+      $(x[0]).classList.toggle("on",x[1]); $(x[0]).setAttribute("aria-pressed",x[1]);
+    });
+    $("moreSounds").textContent=!more?"More sounds":one?BY_ID[one].name:settings.sounds.length+" sounds";
+    $("lowNote").hidden=settings.sounds.indexOf("pure")<0;
+  }
+  function useOnly(id){
+    settings.sounds=[id]; save();
+    SOUNDS.forEach(function(s){ $("snd-"+s.id).checked=s.id===id });
+    showQuick(); preload().catch(function(){});
+  }
+  $("onlyPiano").addEventListener("click",function(){ useOnly("piano") });
+  $("onlyPure").addEventListener("click",function(){ useOnly("pure") });
+  $("moreSounds").addEventListener("click",function(){ openPanel(true) });
+  showQuick();
   function applyNames(){ piano.classList.toggle("nonames",!settings.names) }
   $("names").checked=settings.names;
   $("names").addEventListener("change",function(){ settings.names=this.checked; save(); applyNames() });
   function showRange(){
     $("lo").textContent=settings.lo; $("hi").textContent=settings.hi;
+    $("rangeText").textContent=(settings.lo===settings.hi?"Playing octave "+settings.lo:"Playing octaves "+settings.lo+" to "+settings.hi)+".";
     $("loDown").disabled=settings.lo<=OCT_MIN; $("loUp").disabled=settings.lo>=OCT_MAX;
     $("hiDown").disabled=settings.hi<=OCT_MIN; $("hiUp").disabled=settings.hi>=OCT_MAX;
   }
