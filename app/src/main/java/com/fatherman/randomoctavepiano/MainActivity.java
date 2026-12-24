@@ -21,7 +21,7 @@ import android.widget.FrameLayout;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 
-/** Full screen, sideways shell around the piano page in assets/www. */
+/** Full screen shell (upright or sideways) around the piano page in assets/www. */
 public class MainActivity extends Activity {
     private static final String HOST = "appassets.androidplatform.net";
     private WebView web;

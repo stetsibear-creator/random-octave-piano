@@ -67,27 +67,38 @@ def start():
     return page
 
 
-page = start()
-width, height, scale = page.js("[innerWidth, innerHeight, devicePixelRatio]")
-check(width > height, f"opens sideways ({width}x{height} at {scale}x)")
+def turn(sideways):
+    """Tilt the virtual phone the way a hand would."""
+    adb("emu", "sensor", "set", "acceleration", "9.81:0:0" if sideways else "0:9.81:0")
+    time.sleep(4)
 
-# Where is the page on the screen? Tap the middle of the screen and see where the page felt it.
-png = adb("exec-out", "screencap", "-p", out=True)
-screen_w, screen_h = int.from_bytes(png[16:20], "big"), int.from_bytes(png[20:24], "big")
-with open("out/first.png", "wb") as f:
-    f.write(png)
-print("screen", screen_w, screen_h)
-print(adb("shell", "dumpsys window | grep -E 'mCurrentFocus|mFocusedApp|InsetsSource.*(statusBars|navigationBars)' | head -12"))
-down = None
-for attempt in range(5):
-    adb("shell", "input", "tap", str(screen_w // 2), str(screen_h // 2))
-    time.sleep(1.5)
-    down = page.js("window.lastDown")
-    if down:
-        break
-    print("tap not felt by the page, try", attempt + 1)
-off_x, off_y = screen_w // 2 - down[0] * scale, screen_h // 2 - down[1] * scale
-check(height * scale >= screen_h - 4, f"full screen: page {height * scale:.0f} of {screen_h} pixels high")
+
+def locate(name):
+    """Work out where the page sits on the screen, by tapping it and asking what it felt."""
+    global off_x, off_y, scale
+    width, height, scale = page.js("[innerWidth, innerHeight, devicePixelRatio]")
+    png = adb("exec-out", "screencap", "-p", out=True)
+    screen_w, screen_h = int.from_bytes(png[16:20], "big"), int.from_bytes(png[20:24], "big")
+    with open(f"out/{name}.png", "wb") as f:
+        f.write(png)
+    page.js("window.lastDown=null")
+    down = None
+    for attempt in range(5):
+        adb("shell", "input", "tap", str(screen_w // 2), str(screen_h // 2))
+        time.sleep(1.5)
+        down = page.js("window.lastDown")
+        if down:
+            break
+        print("tap not felt by the page, try", attempt + 1)
+    off_x, off_y = screen_w // 2 - down[0] * scale, screen_h // 2 - down[1] * scale
+    # Full screen: no status or navigation bar takes height. Upright, the camera strip sits above the page.
+    bars = adb("shell", "dumpsys window | grep -E 'InsetsSource id=.*type=(statusBars|navigationBars)'")
+    check("visible=true" not in bars and "visible=false" in bars, f"{name}: full screen, phone bars hidden")
+    camera = 160 if screen_h > screen_w else 4
+    check(height * scale >= screen_h - camera, f"{name}: page {height * scale:.0f} of {screen_h} pixels high")
+    fits = page.js("""(()=>[...document.querySelectorAll('header button,[data-note],#out,#sub')].every(e=>{
+        const r=e.getBoundingClientRect();return r.left>=0&&r.top>=0&&r.right<=innerWidth+1&&r.bottom<=innerHeight+1}))()""")
+    check(fits, f"{name}: every button and key is on screen ({width}x{height})")
 
 
 def point(selector):
@@ -107,6 +118,22 @@ def hold(selector, ms):
 
 loud = lambda: page.js("window.loud()")
 
+turn(False)
+page = start()
+check(page.js("innerHeight > innerWidth"), "held upright: opens upright")
+locate("upright")
+
+
+finger = hold('[data-note="G"]', 5000)
+time.sleep(2)
+check(loud() > 0.005, "upright: a touch on a key makes sound")
+finger.wait()
+before = page.js("window.lastPlayed")
+turn(True)
+check(page.js("innerWidth > innerHeight"), "turned sideways: the piano turns with it")
+check(page.js("window.lastPlayed") == before, "turning does not restart the app")
+locate("sideways")
+
 # Every packed sound must load from inside the app and decode on Android.
 bad = page.js('''(async()=>{const bad=[];const ctx=new AudioContext();
  for(const id of Object.keys(window.SOUNDS)){try{const pack=await (await fetch("s/"+id+".json")).json();
@@ -119,7 +146,7 @@ finger = hold('[data-note="C"]', 6000)
 time.sleep(2)
 level = loud()
 first = page.js("window.lastPlayed")
-check(bool(first) and level > 0.005, f"the very first real touch on a key makes sound {first} {level:.4f}")
+check(bool(first) and level > 0.005, f"a real touch on a key makes sound {first} {level:.4f}")
 finger.wait()
 time.sleep(2)
 finger = hold("#replay", 9000)
@@ -157,9 +184,13 @@ check(bool(saved) and '"hi":7' in saved, f"a setting is saved {saved}")
 check(page.js("window.errs") == [], f"no page errors {page.js('window.errs')}")
 
 time.sleep(8)
+turn(False)
+time.sleep(1)
 adb("shell", "am", "force-stop", PKG)
 time.sleep(2)
 page = start()
+turn(False)
+check(page.js("innerHeight > innerWidth"), "turned back upright")
 after = page.js("localStorage.getItem('rop.settings.v1')")
 check(after == saved, "settings survive closing the app")
 

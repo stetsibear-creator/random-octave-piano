@@ -49,7 +49,7 @@ jobs:
           cp app/build/outputs/apk/debug/app-debug.apk RandomOctavePiano.apk
           gh release delete latest --yes --cleanup-tag || true
           gh release create latest RandomOctavePiano.apk --target "${{ github.sha }}" --latest \
-            --title "Random Octave Piano - build ${{ github.run_number }}" \
+            --title "Octaves - build ${{ github.run_number }}" \
             --notes "On your phone, download RandomOctavePiano.apk and open it."
       - name: Save the results where they can be checked
         if: always()

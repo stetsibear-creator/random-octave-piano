@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Random Octave Piano S25</title>
-<meta name="claude:search" content="A sideways phone piano where each key plays the right note in a random octave. A gear button picks the sounds, such as piano, strings, guitar, voices or pure tones, and turns note names on the keys on or off. It has a replay button, a pedal, an octave range setting and a guess-the-note game that keeps score.">
+<meta name="claude:search" content="A phone piano, upright or sideways, where each key plays the right note in a random octave. A gear button picks the sounds, such as piano, strings, guitar, voices or pure tones, and turns note names on the keys on or off. It has a replay button, a pedal, an octave range setting and a guess-the-note game that keeps score.">
 <style>
 :root{
   --bg:#f4f4f2; --fg:#1a1a1a; --muted:#5f5f5f; --panel:#fff; --line:#d5d5d0; --accent:#3d6fd1;
@@ -41,7 +41,6 @@ header{display:grid;grid-template-columns:196px minmax(0,1fr) 196px;grid-templat
 #sub{color:var(--muted);font-size:.9rem;min-height:1.3em}
 #gear{flex:none;width:48px;height:48px;border:1px solid var(--line);border-radius:12px;background:var(--panel);color:var(--fg);
   display:flex;align-items:center;justify-content:center;padding:0;cursor:pointer}
-#turn{display:none;color:var(--muted);text-align:center;font-size:.85rem}
 #piano{position:relative;flex:1;min-height:0;display:flex;touch-action:none}
 .w{flex:1;background:var(--white);border:1px solid var(--edge);border-radius:0 0 10px 10px;color:#555;
   display:flex;align-items:flex-end;justify-content:center;padding-bottom:12px;font-size:1.1rem;font-weight:600}
@@ -55,8 +54,7 @@ header{display:grid;grid-template-columns:196px minmax(0,1fr) 196px;grid-templat
 @media (orientation:portrait){
   body{justify-content:center}
   header{grid-template-columns:1fr 1fr;grid-template-areas:"read read" "left right"}
-  #turn{display:block}
-  #piano{flex:0 0 min(46vh,280px)}
+  #piano{flex:0 1 min(64vh,540px)}
   .b{font-size:.75rem}
 }
 #shade{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:9;display:none}
@@ -96,7 +94,6 @@ details p{margin:0 0 10px;overflow-wrap:anywhere}
     </button>
   </div>
 </header>
-<div id="turn">Turn your phone sideways for bigger keys.</div>
 <div id="piano"></div>
 
 <div id="shade">
