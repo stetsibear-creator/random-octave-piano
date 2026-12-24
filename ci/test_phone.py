@@ -94,11 +94,16 @@ def locate(name):
     # Full screen: no status or navigation bar takes height. Upright, the camera strip sits above the page.
     bars = adb("shell", "dumpsys window | grep -E 'InsetsSource id=.*type=(statusBars|navigationBars)'")
     check("visible=true" not in bars and "visible=false" in bars, f"{name}: full screen, phone bars hidden")
-    camera = 160 if screen_h > screen_w else 4
-    check(height * scale >= screen_h - camera, f"{name}: page {height * scale:.0f} of {screen_h} pixels high")
+    check(height * scale >= screen_h - 4, f"{name}: page {height * scale:.0f} of {screen_h} pixels high")
     fits = page.js("""(()=>[...document.querySelectorAll('header button,[data-note],#out,#inst,#sub,#hz,#title')].every(e=>{
         const r=e.getBoundingClientRect();return r.left>=0&&r.top>=0&&r.right<=innerWidth+1&&r.bottom<=innerHeight+1}))()""")
     check(fits, f"{name}: every button and key is on screen ({width}x{height})")
+    top, right, bottom, left = page.js("""['top','right','bottom','left'].map(k=>
+        parseFloat(document.documentElement.style.getPropertyValue('--cut-'+k))||0)""")
+    check(top + right + bottom + left > 0, f"{name}: page told where the camera is ({top} {right} {bottom} {left})")
+    clear = page.js(f"""[...document.querySelectorAll('header button,#title,[data-note]')].filter(e=>e.offsetParent).every(e=>{{
+        const r=e.getBoundingClientRect();return r.top>={top}-1&&r.left>={left}-1&&r.right<=innerWidth-{right}+1&&r.bottom<=innerHeight-{bottom}+1}})""")
+    check(clear, f"{name}: nothing hides behind the camera")
 
 
 def point(selector):
@@ -239,6 +244,39 @@ with open("out/settings.png", "wb") as f:
 saved = page.js("localStorage.getItem('rop.settings.v1')")
 check(bool(saved) and '"hi":7' in saved, f"a setting is saved {saved}")
 check(page.js("window.errs") == [], f"no page errors {page.js('window.errs')}")
+
+# Custom background and text bubbles, with real touches.
+def show(selector):
+    page.js(f"document.querySelector('{selector}').scrollIntoView({{block:'center'}})")
+    time.sleep(1)
+
+
+look = lambda: page.js("JSON.parse(localStorage.getItem('rop.settings.v1')).look")
+show("#bgOn")
+tap("#bgOn")
+time.sleep(1)
+check("gradient" in page.js("getComputedStyle(document.body).backgroundImage"), "background switch shows a gradient")
+show("#wheel")
+first_color = look()["colors"][0]
+x, y, w, h = page.js("(()=>{const r=document.querySelector('#wheel').getBoundingClientRect();return [r.x,r.y,r.width,r.height]})()")
+adb("shell", "input", "tap", str(int(off_x + (x + w * 0.97) * scale)), str(int(off_y + (y + h * 0.5) * scale)))
+time.sleep(1.5)
+check(look()["colors"][0] != first_color, f"touching the color wheel picks a color {look()['colors'][0]}")
+show("#textOn")
+tap("#textOn")
+time.sleep(1)
+check(page.js("document.body.classList.contains('bubbles')"), "text switch puts bubbles behind the text")
+with open("out/colors_settings.png", "wb") as f:
+    f.write(adb("exec-out", "screencap", "-p", out=True))
+tap("#close")
+time.sleep(1)
+turn(False)
+finger = hold('[data-note="F"]', 3000)
+time.sleep(1.5)
+with open("out/colors.png", "wb") as f:
+    f.write(adb("exec-out", "screencap", "-p", out=True))
+finger.wait()
+saved = page.js("localStorage.getItem('rop.settings.v1')")
 
 time.sleep(8)
 turn(False)

@@ -6,6 +6,8 @@ adb shell settings put global hide_error_dialogs 1   # the virtual phone's own p
 adb shell wm size 1080x2340
 adb shell wm density 450   # same page size as the S25+ (384 wide)
 adb shell settings put secure immersive_mode_confirmations confirmed
+adb shell cmd overlay enable-exclusive --category com.android.internal.display.cutout.emulation.hole || true   # camera hole, like the S25+
+sleep 5
 adb install app/build/outputs/apk/debug/app-debug.apk
 adb logcat -c
 set +e

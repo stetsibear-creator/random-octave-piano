@@ -20,11 +20,13 @@ import android.widget.FrameLayout;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.util.Locale;
 
 /** Full screen shell (upright or sideways) around the piano page in assets/www. */
 public class MainActivity extends Activity {
     private static final String HOST = "appassets.androidplatform.net";
     private WebView web;
+    private String cut = "";
 
     @Override
     protected void onCreate(Bundle state) {
@@ -47,7 +49,7 @@ public class MainActivity extends Activity {
         web.setBackgroundColor(getColor(R.color.page));
         web.setWebViewClient(new LocalFiles());
 
-        // Use the whole screen. The strip beside the camera gets the page colour, not black.
+        // Use the whole screen. The page is told how big the camera strip is, so its background fills it.
         getWindow().getAttributes().layoutInDisplayCutoutMode =
                 WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
         FrameLayout screen = new FrameLayout(this);
@@ -55,7 +57,10 @@ public class MainActivity extends Activity {
         screen.addView(web);
         screen.setOnApplyWindowInsetsListener((v, insets) -> {
             Insets camera = insets.getInsets(WindowInsets.Type.displayCutout());
-            v.setPadding(camera.left, camera.top, camera.right, camera.bottom);
+            float dp = getResources().getDisplayMetrics().density;
+            cut = String.format(Locale.US, "window.cut&&cut(%.1f,%.1f,%.1f,%.1f)",
+                    camera.top / dp, camera.right / dp, camera.bottom / dp, camera.left / dp);
+            web.evaluateJavascript(cut, null);
             return WindowInsets.CONSUMED;
         });
         setContentView(screen);
@@ -77,6 +82,11 @@ public class MainActivity extends Activity {
                 return new WebResourceResponse("text/plain", "utf-8", 404, "Not found",
                         null, new ByteArrayInputStream(new byte[0]));
             }
+        }
+
+        @Override
+        public void onPageFinished(WebView view, String url) {
+            view.evaluateJavascript(cut, null);
         }
 
         /** Sound credit links open in the phone's browser, not inside the piano. */
