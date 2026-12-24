@@ -96,7 +96,7 @@ def locate(name):
     check("visible=true" not in bars and "visible=false" in bars, f"{name}: full screen, phone bars hidden")
     camera = 160 if screen_h > screen_w else 4
     check(height * scale >= screen_h - camera, f"{name}: page {height * scale:.0f} of {screen_h} pixels high")
-    fits = page.js("""(()=>[...document.querySelectorAll('header button,[data-note],#out,#sub,#title')].every(e=>{
+    fits = page.js("""(()=>[...document.querySelectorAll('header button,[data-note],#out,#inst,#sub,#hz,#title')].every(e=>{
         const r=e.getBoundingClientRect();return r.left>=0&&r.top>=0&&r.right<=innerWidth+1&&r.bottom<=innerHeight+1}))()""")
     check(fits, f"{name}: every button and key is on screen ({width}x{height})")
 
@@ -139,6 +139,13 @@ for button, sound in (("#onlyPure", "pure"), ("#onlyPiano", "piano")):
     time.sleep(1.5)
     played, level = page.js("window.lastPlayed"), loud()
     check(played["sound"] == sound and level > 0.005, f"upright: {sound} button, then a key, plays {sound} ({level:.3f})")
+    named = page.js("document.querySelector('#inst').textContent")
+    check(named == {"pure": "Pure tone", "piano": "Piano"}[sound], f"upright: the screen names the instrument ({named})")
+    whole = page.js("""(()=>{const b=document.querySelector('.read').getBoundingClientRect();
+      return ['out','inst','hz'].every(i=>{const e=document.getElementById(i),r=e.getBoundingClientRect();
+        return r.height>0&&r.top>=b.top-1&&r.bottom<=b.bottom+1&&e.scrollWidth<=e.clientWidth+1})})()""")
+    size = page.js("parseFloat(getComputedStyle(document.querySelector('#out')).fontSize)")
+    check(whole and size > 120, f"upright: the whole note shows, {size:.0f} point letters")
     finger.wait()
     time.sleep(1)
 # More sounds: holds the mix picked in settings; Piano and Pure tone never change it.
@@ -161,6 +168,9 @@ check(not is_open(), "one tap on More sounds does not open settings")
 finger = hold('[data-note="G"]', 3000)
 time.sleep(1.5)
 check(page.js("window.lastPlayed.sound") == "cello", "one tap on More sounds plays the mix")
+check(page.js("document.querySelector('#inst').textContent") == "Cello", "upright: Cello is named on screen")
+with open("out/note.png", "wb") as f:
+    f.write(adb("exec-out", "screencap", "-p", out=True))
 finger.wait()
 page.js("(()=>{const b=document.querySelector('#moreSounds');b.click();b.click()})()")
 time.sleep(1)

@@ -4,7 +4,7 @@ set -e
 mkdir -p out
 adb shell settings put global hide_error_dialogs 1   # the virtual phone's own popups
 adb shell wm size 1080x2340
-adb shell wm density 420
+adb shell wm density 450   # same page size as the S25+ (384 wide)
 adb shell settings put secure immersive_mode_confirmations confirmed
 adb install app/build/outputs/apk/debug/app-debug.apk
 adb logcat -c

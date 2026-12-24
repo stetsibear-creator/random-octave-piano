@@ -55,8 +55,8 @@ header{display:grid;grid-template-columns:196px minmax(0,1fr) 196px;grid-templat
 /* upright: normal-length keys at the bottom, big controls and text above them */
 @media (orientation:portrait){
   body{justify-content:flex-end;gap:14px}
-  header{flex:1;min-height:0;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:auto minmax(0,1fr) auto auto auto;
-    grid-template-areas:"title title gear" "read read read" "info info info" "quick quick quick" "replay pedal game";gap:14px 8px;align-items:stretch}
+  header{flex:1;min-height:0;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:auto minmax(0,1fr) auto auto;
+    grid-template-areas:"title title gear" "read read read" "quick quick quick" "replay pedal game";gap:14px 8px;align-items:stretch}
   .left,.right{display:contents}
   #replay{grid-area:replay}
   #pedal{grid-area:pedal}
@@ -65,13 +65,13 @@ header{display:grid;grid-template-columns:196px minmax(0,1fr) 196px;grid-templat
   #gear svg{width:34px;height:34px}
   header .ctl{min-width:0;height:72px;font-size:1.3rem;border-radius:16px;padding:0 6px}
   #title{display:block;grid-area:title;align-self:center;margin:0;font-size:2rem}
-  .read{display:flex;flex-direction:column;justify-content:center;min-height:0;overflow:hidden}
-  #out{font-size:min(7rem,13vh)}
-  #sub{font-size:1.3rem}
-  #hz{display:block;color:var(--muted);font-size:1.3rem;min-height:1.3em;font-variant-numeric:tabular-nums}
-  #info{display:block;grid-area:info;margin:0;text-align:center;color:var(--muted);font-size:1rem;line-height:1.5}
-  #info b{color:var(--fg)}
-  #info [hidden]{display:none}
+  .read{display:flex;flex-direction:column;justify-content:center;min-height:0;container-type:size}
+  #out{font-size:min(46cqw,66cqh);line-height:1;white-space:nowrap}
+  .read.msg #out{font-size:min(46cqw,50cqh)}   /* room for the game's line */
+  #inst{display:block;font-size:min(11cqw,16cqh);line-height:1.2;font-weight:700;color:var(--accent);white-space:nowrap}
+  #sub{font-size:1.1rem}
+  #sub.dup{display:none}
+  #hz{display:block;color:var(--muted);font-size:.95rem;line-height:1.4;white-space:nowrap;font-variant-numeric:tabular-nums}
   #quick{display:grid;grid-area:quick;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
   #moreSounds{font-size:1.1rem;line-height:1.15}
   #moreSounds small{display:block;font-size:.8rem;font-weight:400}
@@ -79,7 +79,6 @@ header{display:grid;grid-template-columns:196px minmax(0,1fr) 196px;grid-templat
   .b{font-size:.75rem}
 }
 @media (orientation:portrait) and (max-height:700px){
-  #info{display:none}
   header{gap:8px}
   header .ctl{height:56px}
   #moreSounds small{display:none}
@@ -114,8 +113,7 @@ details p{margin:0 0 10px;overflow-wrap:anywhere}
     <button id="replay" class="ctl" type="button" disabled>Replay</button>
     <button id="pedal" class="ctl" type="button" aria-pressed="false">Pedal</button>
   </div>
-  <div class="read"><div id="out">&nbsp;</div><div id="sub" role="status">Tap a key. Right note, random octave.</div><div id="hz" class="up">&nbsp;</div></div>
-  <p id="info" class="up"><b>Replay</b>: plays the last note again while you hold it.<br><b>Pedal</b>: keeps notes ringing. Tap it to lock it on.<br><b>More sounds</b>: your own mix. Double-tap to change it.<br><span id="rangeText"></span> Middle C is in octave 4.<span id="lowNote" hidden><br>Low pure tones are hard to hear on a phone speaker.</span></p>
+  <div class="read"><div id="out">&nbsp;</div><div id="inst" class="up"></div><div id="sub" role="status">Tap a key</div><div id="hz" class="up"></div></div>
   <div id="quick" class="up" role="group" aria-label="Sound">
     <button id="onlyPiano" class="ctl" type="button">Piano</button>
     <button id="onlyPure" class="ctl" type="button">Pure tone</button>
@@ -275,7 +273,15 @@ details p{margin:0 0 10px;overflow-wrap:anywhere}
     }
     return {sound:snd,oct:oct,midi:12*(oct+1)+note.s,note:note,near:near};
   }
-  function hertz(midi){ $("hz").textContent=midi===undefined?"\u00a0":(440*Math.pow(2,(midi-69)/12)).toFixed(1)+" Hz" }
+  var shown=null;   // the sound on screen, if its note may be shown
+  function say(text,dup){ sub.textContent=text; sub.classList.toggle("dup",!!dup); sub.parentNode.classList.toggle("msg",!dup) }   // dup: already on the upright screen
+  function small(p){
+    if(p!==undefined) shown=p;
+    var t=settings.lo===settings.hi?"octave "+settings.lo:"octaves "+settings.lo+"-"+settings.hi;
+    if(shown) t=(440*Math.pow(2,(shown.midi-69)/12)).toFixed(1)+" Hz \u00b7 "+(shown.near?"closest it can play":t);
+    $("hz").textContent=t;
+  }
+  function named(p){ $("inst").textContent=p?p.sound.name:"" }
   function describe(p){ return "Octave "+p.oct+" \u00b7 "+p.sound.name+(p.near?" (closest it can play)":"") }
 
   function makeSource(v,buffer,row){
@@ -360,7 +366,7 @@ details p{margin:0 0 10px;overflow-wrap:anywhere}
   function play(pick){
     var v={pick:pick,out:null,g1:null,nodes:[],buffer:null,rate:1,start:0,sustained:false,wantSustain:false,dead:false,maxMs:0,timer:0};
     try{ audio(); if(ctx.state!=="running") ctx.resume(); }
-    catch(err){ sub.textContent="Sound isn't supported here."; v.dead=true; return v; }
+    catch(err){ say("Sound isn't supported here."); v.dead=true; return v; }
     live.add(v);
     function go(buffer,row){
       if(v.dead) return;
@@ -376,7 +382,7 @@ details p{margin:0 0 10px;overflow-wrap:anywhere}
     var row=nearest(pick.sound.id,pick.midi), p=load(pick.sound.id,row[0]);
     if(p.buffer) go(p.buffer,row);
     else p.then(function(b){ go(b,row) })
-          .catch(function(){ sub.textContent="Couldn't load "+pick.sound.name+". Check your connection."; });
+          .catch(function(){ say("Couldn't load "+pick.sound.name+". Check your connection."); });
     return v;
   }
   function limit(v,ms){
@@ -465,7 +471,7 @@ details p{margin:0 0 10px;overflow-wrap:anywhere}
     if(held[id]) return;
     if(game){ answer(note); return; }
     var pick=choose(note);
-    out.textContent=note.n+pick.oct; sub.textContent=describe(pick); hertz(pick.midi);
+    out.textContent=note.n+pick.oct; say(describe(pick),true); named(pick); small(pick);
     lastPick=pick; $("replay").disabled=false;
     var v=play(pick); held[id]=v;
     keyEls[note.n].classList.add("down");
@@ -491,7 +497,7 @@ details p{margin:0 0 10px;overflow-wrap:anywhere}
     unmark(); stopAll();
     game.target=lastPick=choose(NOTES[rand(NOTES.length)]);
     $("replay").disabled=false;
-    out.textContent="?"; sub.textContent="Which note? "+score(); hertz();
+    out.textContent="?"; say("Which note? "+score()); named(game.target); small(null);
     limit(play(game.target),1800);
   }
   function answer(note){
@@ -501,8 +507,8 @@ details p{margin:0 0 10px;overflow-wrap:anywhere}
     if(right) game.right++;
     else keyEls[note.n].classList.add("bad");
     keyEls[t.note.n].classList.add("good");
-    out.textContent=t.note.n+t.oct; hertz(t.midi);
-    sub.textContent=(right?"Right. ":"No, you tapped "+note.n+". ")+score();
+    out.textContent=t.note.n+t.oct; named(t); small(t);
+    say((right?"Right. ":"No, you tapped "+note.n+". ")+score());
     game.timer=setTimeout(nextRound,right?1200:2200);
   }
   function toggleGame(){
@@ -510,7 +516,7 @@ details p{margin:0 0 10px;overflow-wrap:anywhere}
     var b=$("game");
     if(game){
       clearTimeout(game.timer);
-      out.textContent="\u00a0"; sub.textContent="Game over. "+score(); hertz();
+      out.textContent="\u00a0"; say("Game over. "+score()); named(null); small(null);
       game=null;
     }else game={right:0,total:0};
     b.textContent=game?"End game":"Game"; b.classList.toggle("on",!!game); b.setAttribute("aria-pressed",!!game);
@@ -570,7 +576,6 @@ details p{margin:0 0 10px;overflow-wrap:anywhere}
     });
     var mix=settings.loadout;
     $("mix").textContent=!mix?"tap to pick":mix.length>2?mix.length+" sounds":mix.map(function(id){return BY_ID[id].name}).join(" + ");
-    $("lowNote").hidden=settings.sounds.indexOf("pure")<0;
   }
   function useMode(mode){
     settings.mode=mode;
@@ -593,7 +598,7 @@ details p{margin:0 0 10px;overflow-wrap:anywhere}
   $("names").addEventListener("change",function(){ settings.names=this.checked; save(); applyNames() });
   function showRange(){
     $("lo").textContent=settings.lo; $("hi").textContent=settings.hi;
-    $("rangeText").textContent=(settings.lo===settings.hi?"Playing octave "+settings.lo:"Playing octaves "+settings.lo+" to "+settings.hi)+".";
+    small();
     $("loDown").disabled=settings.lo<=OCT_MIN; $("loUp").disabled=settings.lo>=OCT_MAX;
     $("hiDown").disabled=settings.hi<=OCT_MIN; $("hiUp").disabled=settings.hi>=OCT_MAX;
   }
@@ -614,7 +619,7 @@ details p{margin:0 0 10px;overflow-wrap:anywhere}
   $("shade").addEventListener("click",function(e){ if(e.target===this) openPanel(false) });
 
   applyNames();
-  preload().catch(function(){ sub.textContent="Some sounds didn't load. Check your connection." });
+  preload().catch(function(){ say("Some sounds didn't load. Check your connection.") });
 })();
 </script>
 </body>
