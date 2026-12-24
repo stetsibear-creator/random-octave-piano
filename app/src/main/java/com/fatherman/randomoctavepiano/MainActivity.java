@@ -4,16 +4,19 @@ import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.pm.ApplicationInfo;
+import android.graphics.Insets;
 import android.media.AudioManager;
 import android.os.Bundle;
 import android.view.View;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
+import android.view.WindowManager;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.widget.FrameLayout;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -43,7 +46,19 @@ public class MainActivity extends Activity {
         web.setOverScrollMode(View.OVER_SCROLL_NEVER);
         web.setBackgroundColor(getColor(R.color.page));
         web.setWebViewClient(new LocalFiles());
-        setContentView(web);
+
+        // Use the whole screen. The strip beside the camera gets the page colour, not black.
+        getWindow().getAttributes().layoutInDisplayCutoutMode =
+                WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+        FrameLayout screen = new FrameLayout(this);
+        screen.setBackgroundColor(getColor(R.color.page));
+        screen.addView(web);
+        screen.setOnApplyWindowInsetsListener((v, insets) -> {
+            Insets camera = insets.getInsets(WindowInsets.Type.displayCutout());
+            v.setPadding(camera.left, camera.top, camera.right, camera.bottom);
+            return WindowInsets.CONSUMED;
+        });
+        setContentView(screen);
         web.loadUrl("https://" + HOST + "/index.html");
     }
 

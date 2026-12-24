@@ -117,9 +117,12 @@ bad = page.js('''(async()=>{const bad=[];const ctx=new AudioContext();
 check(bad == [], f"all recorded sounds load and decode {bad}")
 
 tap('[data-note="C"]')
-time.sleep(0.4)
+levels = []
+for _ in range(8):
+    levels.append(round(loud(), 4))
+    time.sleep(0.15)
 first = page.js("window.lastPlayed")
-check(bool(first) and loud() > 0.005, f"a real tap on a key makes sound {first}")
+check(bool(first) and max(levels) > 0.005, f"the very first real tap on a key makes sound {first} {levels}")
 
 time.sleep(2)
 finger = hold("#replay", 9000)
@@ -145,6 +148,8 @@ time.sleep(3)
 with open("out/screen.png", "wb") as f:
     f.write(adb("exec-out", "screencap", "-p", out=True))
 tap("#gear")
+time.sleep(1)
+page.js("document.querySelector('#regular').scrollIntoView({block:'center'})")
 time.sleep(1)
 tap("#regular")
 time.sleep(1)
