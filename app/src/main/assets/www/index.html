@@ -162,12 +162,12 @@ body.bubbles .w span,body.bubbles .b span{background:var(--bfill);color:var(--bt
 .ver.side{display:block;line-height:1.1}
 @media (orientation:portrait){ .ver.side{display:none} }
 body.bubbles .ver{background:var(--bfill);color:var(--btext);border-radius:999px;padding:0 6px}
-/* game: the ? is a button, and its fill drops while the note plays */
-#out.ask{position:relative;isolation:isolate;overflow:hidden;width:fit-content;min-width:1.5em;margin-left:auto;margin-right:auto;padding:0 .3em;border:2px solid var(--line);border-radius:22px;cursor:pointer;touch-action:manipulation}
-#out.ask::before{content:"";position:absolute;left:0;right:0;bottom:0;height:0;background:var(--accent);opacity:.4;z-index:-1}
-#out.ask.playing::before{animation:drain var(--dur,1.8s) linear forwards}
-body.bubbles #out.ask::before{background:var(--bline)}
-@keyframes drain{from{height:100%}to{height:0}}
+/* Replay: its colour drops while the sound plays; in the game it gets a gold border */
+#replay{--base:var(--panel);--drop:color-mix(in srgb,var(--accent) 60%,var(--panel))}
+body.bubbles #replay{--base:var(--bfill);--drop:color-mix(in srgb,var(--btext) 40%,var(--bfill))}
+#replay.use{border:6px solid #ffb300;box-shadow:0 0 0 3px #111,0 0 16px 5px #ffb300}
+.b.off,.b.off.down{background:#9b9b9b;color:#e8e8e8;cursor:default}
+.b span{text-align:center;line-height:1.15}
 #quick small{display:block;font-size:.75rem;font-weight:500}
 .frac{margin-left:auto;color:var(--muted);font-size:.85rem;font-variant-numeric:tabular-nums}
 #scale span.part{opacity:.6}
@@ -216,6 +216,7 @@ body.bubbles #out.ask::before{background:var(--bline)}
     <p class="hint">Stops notes above B5 (about 1,000 Hz). Dogs hear 1,000 to 8,000 Hz especially well, and beeps bother them more than low steady sounds. No study says which notes bother pets, so this is a careful guess.</p>
     <h3>Keys</h3>
     <label class="opt"><input type="checkbox" id="names">Note names on keys</label>
+    <label class="opt"><input type="checkbox" id="sharps">Sharps and flats (black keys)</label>
     <h3>Colors</h3>
     <div class="two">
       <label class="opt"><input type="checkbox" id="bgOn">Custom background</label>
@@ -287,7 +288,7 @@ body.bubbles #out.ask::before{background:var(--bline)}
   var LOW=12, TOP=119, PET_TOP=83;                     // C0, B8, B5
   var BUILD="dev";                                      // the GitHub build writes its number here
 
-  var settings={sounds:["piano"],mode:"piano",loadout:null,names:true,from:36,to:95,pets:false};   // notes as numbers: C2=36, B6=95
+  var settings={sounds:["piano"],mode:"piano",loadout:null,names:true,from:36,to:95,pets:false,sharps:true};   // notes as numbers: C2=36, B6=95
   settings.look={bgOn:false,textOn:false,n:2,shape:"line",dir:7,colors:["#3d6fd1","#ee4266","#ffd23f","#2e8b57","#7b2cbf","#0b1020"],text:"#111111",fill:"#ffffff",line:"#111111"};
   function isColor(c){ return /^#[0-9a-f]{6}$/i.test(c) }
   function loadLook(o){
@@ -315,7 +316,7 @@ body.bubbles #out.ask::before{background:var(--bline)}
       if(oct(saved.lo)&&oct(saved.hi)&&saved.lo<=saved.hi){ settings.from=12*(saved.lo+1); settings.to=12*(saved.hi+1)+11; }   // older builds saved whole octaves
       var key=function(m){return Number.isInteger(m)&&m>=LOW&&m<=TOP};
       if(key(saved.from)&&key(saved.to)&&saved.from<=saved.to){ settings.from=saved.from; settings.to=saved.to; }
-      settings.pets=saved.pets===true;
+      settings.pets=saved.pets===true; settings.sharps=saved.sharps!==false;
     }
   }catch(e){}
   if(settings.mode==="mine"&&!settings.loadout) settings.mode="piano";
@@ -343,7 +344,9 @@ body.bubbles #out.ask::before{background:var(--bline)}
     var inGain=c.createGain(), half=c.createGain(), soft=c.createWaveShaper(), n=4097, curve=new Float32Array(n);
     for(var i=0;i<n;i++){ var x=(i/(n-1))*4-2, a=Math.abs(x); curve[i]=(x<0?-1:1)*(a<=0.9?a:0.9+0.1*Math.tanh((a-0.9)/0.1)); }
     half.gain.value=0.5; soft.curve=curve;        // the shaper only reads -1 to 1, so feed it half
-    inGain.connect(half); half.connect(soft); soft.connect(c.destination); return inGain;
+    var top=c.createBiquadFilter(); top.type="lowpass"; top.frequency.value=7000; top.Q.value=-3;   // takes the harsh edge off
+    inGain.gain.value=0.8;                        // everything a little quieter
+    inGain.connect(top); top.connect(half); half.connect(soft); soft.connect(c.destination); return inGain;
   }
   function crowd(){ if(bus) bus.gain.setTargetAtTime(1/Math.sqrt(Math.max(1,Object.keys(held).length)),ctx.currentTime,0.02) }
   window.output=output;
@@ -382,7 +385,8 @@ body.bubbles #out.ask::before{background:var(--bline)}
   function rand(n){ return Math.floor(Math.random()*n) }
   var NAMES=["C","C#","D","D#","E","F","F#","G","G#","A","A#","B"];
   function noteName(m){ return NAMES[m%12]+(Math.floor(m/12)-1) }
-  function allowed(snd,m){ return (!snd.range||(m>=snd.range[0]&&m<=snd.range[1]))&&(!settings.pets||m<=PET_TOP) }
+  function isBlack(m){ return [1,3,6,8,10].indexOf(m%12)>=0 }
+  function allowed(snd,m){ return (settings.sharps||!isBlack(m))&&(!snd.range||(m>=snd.range[0]&&m<=snd.range[1]))&&(!settings.pets||m<=PET_TOP) }
   function octavesFor(snd,s,from,to){
     var r=[];
     for(var o=OCT_MIN;o<=OCT_MAX;o++){ var m=12*(o+1)+s; if(m>=from&&m<=to&&allowed(snd,m)) r.push(o); }
@@ -419,14 +423,14 @@ body.bubbles #out.ask::before{background:var(--bline)}
     var pick=v.pick, now=ctx.currentTime, f=440*Math.pow(2,(pick.midi-69)/12), g=v.g1;
     if(pick.sound.id==="pure"){
       var o=ctx.createOscillator(); o.type="sine"; o.frequency.value=f;
-      g.gain.setValueAtTime(0.0001,now); g.gain.exponentialRampToValueAtTime(0.22,now+0.01);
+      g.gain.setValueAtTime(0.0001,now); g.gain.exponentialRampToValueAtTime(0.22,now+0.04);
       o.connect(g); o.start(now); v.nodes.push(o); return;
     }
     if(pick.sound.id==="original"){
       var o1=ctx.createOscillator(); o1.type="triangle"; o1.frequency.value=f;
       var o2=ctx.createOscillator(); o2.type="sine"; o2.frequency.value=f*2;
       var g2=ctx.createGain(); g2.gain.value=0.25;
-      g.gain.setValueAtTime(0.0001,now); g.gain.exponentialRampToValueAtTime(0.35,now+0.01);
+      g.gain.setValueAtTime(0.0001,now); g.gain.exponentialRampToValueAtTime(0.35,now+0.04);
       g.gain.exponentialRampToValueAtTime(0.15,now+0.4);
       o1.connect(g); o2.connect(g2); g2.connect(g); o1.start(now); o2.start(now); v.nodes.push(o1,o2); return;
     }
@@ -455,6 +459,12 @@ body.bubbles #out.ask::before{background:var(--bline)}
     return Math.min(Math.pow(10,window.LOUD/20)/Math.sqrt(heard), (f<32?0.45:0.9)/peak);   // never past full volume; the lowest, unhearable ones much less
   }
 
+  // high notes are turned down, more the higher they go (computer tones most)
+  function soften(pick){
+    var up=Math.max(0,pick.midi-72);              // semitones above C5
+    var db=Math.min(10,up*0.35)+(pick.sound.synth?Math.min(4,up*0.2):0);
+    return Math.pow(10,-db/20);
+  }
   function nearest(id,midi){
     return window.SOUNDS[id].reduce(function(a,b){ return Math.abs(b[0]-midi)<Math.abs(a[0]-midi)?b:a });
   }
@@ -517,7 +527,7 @@ body.bubbles #out.ask::before{background:var(--bline)}
     live.add(v);
     function go(buffer,row){
       if(v.dead) return;
-      var level=ctx.createGain(); level.gain.value=v.trim=trim(pick,row); level.connect(bus);
+      var level=ctx.createGain(); level.gain.value=v.trim=trim(pick,row)*soften(pick); level.connect(bus);
       v.out=ctx.createGain(); v.out.connect(level);
       v.g1=ctx.createGain(); v.g1.connect(v.out);
       v.start=ctx.currentTime;
@@ -576,15 +586,16 @@ body.bubbles #out.ask::before{background:var(--bline)}
   // ---- replay: works like a key holding the last note
   function replayPress(){
     if(!lastPick) return;
+    if(game){ if(game.waiting) hearAgain(); return; }   // in the game a tap plays the whole note
     if(replayVoice) kill(replayVoice);
     replayVoice=play(lastPick);
     if(pedalOn()) sustain(replayVoice);
-    $("replay").classList.add("on");
+    dropFill(HEAR);
   }
   function replayLift(){
-    $("replay").classList.remove("on");
     var v=replayVoice; replayVoice=null;
     if(!v) return;
+    if(!pedalOn()) stopDrop();
     if(pedalOn()) keep(v); else if(v.out) kill(v); else limit(v,300);
   }
 
@@ -610,14 +621,14 @@ body.bubbles #out.ask::before{background:var(--bline)}
 
   function stopAll(){
     Array.from(live).forEach(kill);
-    held={}; crowd(); ringing=[]; out.classList.remove("playing"); replayVoice=null; pedalDown=pedalLocked=false; resetPedal(); resetReplay();
-    showPedal(); $("replay").classList.remove("on");
+    held={}; crowd(); ringing=[]; stopDrop(); replayVoice=null; pedalDown=pedalLocked=false; resetPedal(); resetReplay();
+    showPedal();
     NOTES.forEach(function(n){ keyEls[n.n].classList.remove("down") });
   }
 
   // ---- keys
   function keyDown(note,id){
-    if(held[id]) return;
+    if(held[id]||(!note.w&&!settings.sharps)) return;
     if(game){ answer(note); return; }
     var pick=choose(note);
     noted(note.n+pick.oct); say(describe(pick),true); named(pick); small(pick);
@@ -643,45 +654,52 @@ body.bubbles #out.ask::before{background:var(--bline)}
     clearTimeout(game.timer);
     if(document.hidden||document.body.classList.contains("open")){ game.paused=true; return; }
     game.paused=false; game.waiting=true;
-    unmark(); stopAll();
-    var pool=NOTES.filter(function(n){ return settings.sounds.some(function(id){ return octavesFor(BY_ID[id],n.s,settings.from,settings.to).length }) });
-    if(!pool.length) pool=NOTES;
+    stopAll();
+    var keys=NOTES.filter(function(n){ return n.w||settings.sharps });
+    var pool=keys.filter(function(n){ return settings.sounds.some(function(id){ return octavesFor(BY_ID[id],n.s,settings.from,settings.to).length }) });
+    if(!pool.length) pool=keys;
     game.target=lastPick=choose(pool[rand(pool.length)]);
     $("replay").disabled=false;
-    noted("?"); say("Which note? "+score()); named(game.target); small(null);
-    ask(true); limit(play(game.target),HEAR); drain();
+    noted("?"); say((game.last||"Which note? ")+score()); named(game.target); small(null);
+    limit(play(game.target),HEAR); dropFill(HEAR);
   }
-  var HEAR=1800;
-  function drain(){ out.classList.remove("playing"); void out.offsetWidth; out.style.setProperty("--dur",HEAR+"ms"); out.classList.add("playing"); }
-  function ask(on){   // the ? on screen works as a "hear it again" button
-    out.classList.toggle("ask",on); if(!on) out.classList.remove("playing");
-    if(on){ out.setAttribute("role","button"); out.setAttribute("aria-label","Hear it again"); out.tabIndex=0; }
-    else ["role","aria-label","tabindex"].forEach(function(a){ out.removeAttribute(a) });
+  var HEAR=1800, dropFrame=0;
+  // the Replay button starts full of colour and empties from the top while the sound plays
+  function dropFill(ms){
+    stopDrop();
+    var b=$("replay"), t0=performance.now();
+    (function step(){
+      var p=Math.min(1,(performance.now()-t0)/ms), y=(p*100).toFixed(1)+"%";
+      if(p>=1){ stopDrop(); return; }
+      b.style.backgroundImage="linear-gradient(to bottom,var(--base) "+y+",var(--drop) "+y+")";
+      dropFrame=requestAnimationFrame(step);
+    })();
   }
-  function hearAgain(){ if(!game||!game.waiting) return; stopAll(); limit(play(game.target),HEAR); drain(); }
-  out.addEventListener("click",hearAgain);
-  out.addEventListener("keydown",function(e){ if(e.key===" "||e.key==="Enter"){ e.preventDefault(); hearAgain(); } });
+  function stopDrop(){ cancelAnimationFrame(dropFrame); $("replay").style.backgroundImage=""; }
+  function hearAgain(){ stopAll(); limit(play(game.target),HEAR); dropFill(HEAR); }
   function answer(note){
     if(!game.waiting) return;
-    game.waiting=false; game.total++; ask(false);
+    game.waiting=false; game.total++; clearTimeout(game.marks); unmark();
     var t=game.target, right=note.s===t.note.s;
     if(right) game.right++;
     else keyEls[note.n].classList.add("bad");
     keyEls[t.note.n].classList.add("good");
     noted(t.note.n+t.oct); named(t); small(t);
-    say((right?"Right. ":"No, you tapped "+note.n+". ")+score());
-    game.timer=setTimeout(nextRound,right?300:700);
+    game.last=right?"Right. ":"No, "+t.note.n+t.oct+". You tapped "+note.n+". ";
+    say(game.last+score());
+    game.marks=setTimeout(unmark,right?300:700);
+    game.timer=setTimeout(nextRound,80);
   }
   function toggleGame(){
     stopAll(); unmark();
     var b=$("game");
     if(game){
       clearTimeout(game.timer);
-      ask(false); noted(""); say("Game over. "+score()); named(null); small(null);
+      clearTimeout(game.marks); noted(""); say("Game over. "+score()); named(null); small(null);
       game=null;
     }else game={right:0,total:0};
     b.textContent=game?"End game":"Game"; b.classList.toggle("on",!!game); b.setAttribute("aria-pressed",!!game);
-    $("pedal").disabled=!!game;
+    $("pedal").disabled=!!game; $("replay").classList.toggle("use",!!game);
     if(game) nextRound();
   }
   $("game").addEventListener("click",toggleGame);
@@ -691,9 +709,11 @@ body.bubbles #out.ask::before{background:var(--bline)}
     var el=document.createElement("div");
     el.className=note.w?"w":"b";
     var label=document.createElement("span"); label.textContent=note.n; el.appendChild(label);
+    var flat={"C#":"D","D#":"E","F#":"G","G#":"A","A#":"B"}[note.n];
+    if(flat) label.innerHTML=note.n+"<br>"+flat+"\u266d";
     if(!note.w) el.style.left=(note.pos*100/7)+"%";
     el.dataset.note=note.n;
-    el.setAttribute("aria-label",note.n);
+    el.setAttribute("aria-label",flat?note.n+" or "+flat+" flat":note.n);
     piano.appendChild(el);
     keyEls[note.n]=el;
     el.addEventListener("pointerdown",function(e){ e.preventDefault(); keyDown(note,"p"+e.pointerId) });
@@ -760,10 +780,12 @@ body.bubbles #out.ask::before{background:var(--bline)}
   $("names").addEventListener("change",function(){ settings.names=this.checked; save(); applyNames() });
   function noteCount(snd){
     var have=0, total=0;
-    for(var m=settings.from;m<=settings.to;m++){ total++; if(allowed(snd,m)) have++; }
+    for(var m=settings.from;m<=settings.to;m++){ if(!settings.sharps&&isBlack(m)) continue; total++; if(allowed(snd,m)) have++; }
     return have+"/"+total;
   }
   function showRange(){
+    $("sharps").checked=settings.sharps;
+    NOTES.forEach(function(n){ if(!n.w) keyEls[n.n].classList.toggle("off",!settings.sharps) });
     $("from").value=settings.from; $("to").value=settings.to; $("pets").checked=settings.pets;
     small();
     SOUNDS.forEach(function(x){ $("frac-"+x.id).textContent=noteCount(x) });
@@ -779,7 +801,7 @@ body.bubbles #out.ask::before{background:var(--bline)}
   }
   function setRange(from,to){
     settings.from=from; settings.to=to; save(); showRange();
-    if(lastPick&&settings.pets&&lastPick.midi>PET_TOP){ lastPick=null; $("replay").disabled=true; }
+    if(lastPick&&!allowed(lastPick.sound,lastPick.midi)){ lastPick=null; $("replay").disabled=true; }
   }
   ["from","to"].forEach(function(id){
     var sel=$(id);
@@ -789,12 +811,13 @@ body.bubbles #out.ask::before{background:var(--bline)}
   $("from").addEventListener("change",function(){ var m=+this.value; setRange(m,Math.max(settings.to,m)) });
   $("to").addEventListener("change",function(){ var m=+this.value; setRange(Math.min(settings.from,m),m) });
   $("regular").addEventListener("click",function(){ setRange(24,107) });
+  $("sharps").addEventListener("change",function(){ settings.sharps=this.checked; setRange(settings.from,settings.to) });
   $("pets").addEventListener("change",function(){ settings.pets=this.checked; setRange(settings.from,settings.to) });
   showRange();
   Array.prototype.forEach.call(document.querySelectorAll(".ver"),function(e){ e.textContent="Build "+BUILD });
   function openPanel(on){
     stopAll(); document.body.classList.toggle("open",on); (on?$("close"):$("gear")).focus({preventScroll:true});
-    if(!on) resume();
+    if(!on&&game) nextRound();   // settings may have changed what can be asked
   }
   $("gear").addEventListener("click",function(){ openPanel(true) });
   $("close").addEventListener("click",function(){ openPanel(false) });
