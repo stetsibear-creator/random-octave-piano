@@ -32,6 +32,7 @@ jobs:
           sudo udevadm trigger --name-match=kvm
       - run: pip install websocket-client
       - name: Test on a virtual phone
+        timeout-minutes: 15
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 35

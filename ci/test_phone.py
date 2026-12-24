@@ -19,17 +19,16 @@ def check(ok, text):
 
 
 def adb(*args, out=False):
-    run = subprocess.run(["adb", *args], capture_output=True, check=True)
+    run = subprocess.run(["adb", *args], capture_output=True, check=True, timeout=90)
     return run.stdout if out else run.stdout.decode(errors="replace")
 
 
 class Page:
     def __init__(self):
-        for _ in range(60):
-            found = [w.split("@")[-1] for w in adb("shell", "cat /proc/net/unix").split()
-                     if "webview_devtools_remote" in w]
-            if found:
-                adb("forward", "tcp:9222", "localabstract:" + found[-1])
+        for _ in range(30):
+            pid = subprocess.run(["adb", "shell", "pidof", PKG], capture_output=True, timeout=30).stdout.decode().strip()
+            if pid:
+                adb("forward", "tcp:9222", "localabstract:webview_devtools_remote_" + pid)
                 try:
                     pages = json.load(urllib.request.urlopen("http://127.0.0.1:9222/json", timeout=5))
                     url = [p for p in pages if "androidplatform" in p.get("url", "")][0]["webSocketDebuggerUrl"]
@@ -37,7 +36,7 @@ class Page:
                     self.n = 0
                     return
                 except Exception as error:
-                    print("waiting for page:", error)
+                    print("waiting for page:", error, flush=True)
             time.sleep(2)
         raise SystemExit("the app's page never appeared")
 
