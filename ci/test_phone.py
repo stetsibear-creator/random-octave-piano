@@ -75,9 +75,18 @@ check(width > height, f"opens sideways ({width}x{height} at {scale}x)")
 # Where is the page on the screen? Tap the middle of the screen and see where the page felt it.
 png = adb("exec-out", "screencap", "-p", out=True)
 screen_w, screen_h = int.from_bytes(png[16:20], "big"), int.from_bytes(png[20:24], "big")
-adb("shell", "input", "tap", str(screen_w // 2), str(screen_h // 2))
-time.sleep(1)
-down = page.js("window.lastDown")
+with open("out/first.png", "wb") as f:
+    f.write(png)
+print("screen", screen_w, screen_h)
+print(adb("shell", "dumpsys window | grep -E 'mCurrentFocus|mFocusedApp|InsetsSource.*(statusBars|navigationBars)' | head -12"))
+down = None
+for attempt in range(5):
+    adb("shell", "input", "tap", str(screen_w // 2), str(screen_h // 2))
+    time.sleep(1.5)
+    down = page.js("window.lastDown")
+    if down:
+        break
+    print("tap not felt by the page, try", attempt + 1)
 off_x, off_y = screen_w // 2 - down[0] * scale, screen_h // 2 - down[1] * scale
 check(height * scale >= screen_h - 4, f"full screen: page {height * scale:.0f} of {screen_h} pixels high")
 
