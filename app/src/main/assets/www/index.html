@@ -98,6 +98,12 @@ label.opt:has(input:checked){border-color:var(--accent);box-shadow:inset 0 0 0 1
 input[type=checkbox]{width:20px;height:20px;accent-color:var(--accent);flex:none;margin:0}
 .step{display:flex;align-items:center;gap:8px;min-height:52px}
 .step span{flex:1}
+#scale{display:flex;gap:3px;margin:0 0 3px}
+#scale span{flex:1;text-align:center;padding:6px 0;border:1px solid var(--line);border-radius:6px;font-weight:700;font-variant-numeric:tabular-nums}
+#scale span.extra{border-style:dashed;color:var(--muted)}
+#scale span.on{background:var(--accent);border-color:var(--accent);color:var(--bg)}
+#scaleKey{display:flex;justify-content:space-between;color:var(--muted);font-size:.8rem;margin:0 0 6px}
+#rangeNote{font-weight:700;font-size:.95rem;margin:0 0 4px}
 .step output{width:2ch;text-align:center;font-size:1.3rem;font-weight:700;font-variant-numeric:tabular-nums}
 .step .ctl{min-width:48px;font-size:1.3rem}
 button:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
@@ -182,10 +188,13 @@ body.bubbles .w span,body.bubbles .b span{background:var(--bfill);color:var(--bt
     <p class="hint">This is your More sounds mix. Pick one, or several to get a random one on each key press.</p>
     <div id="list"></div>
     <h3>Octave range</h3>
-    <p class="hint">A regular piano runs from A0 to C8. Recommended: 1 to 7, where it has all 12 notes. You can go from 0 to 8.</p>
+    <div id="scale" aria-hidden="true"></div>
+    <div id="scaleKey" aria-hidden="true"><span>Too low</span><span>Basic piano: 1 to 7</span><span>Too high</span></div>
+    <p class="hint">Basic = the octaves a regular piano has all 12 notes in. Octave 0 is extra low (a real piano has only 3 notes there). Octave 8 is extra high (only 1 note).</p>
+    <p id="rangeNote"></p>
     <div class="step"><span>Lowest octave</span><button class="ctl" type="button" id="loDown" aria-label="Lowest octave down">&minus;</button><output id="lo"></output><button class="ctl" type="button" id="loUp" aria-label="Lowest octave up">+</button></div>
     <div class="step"><span>Highest octave</span><button class="ctl" type="button" id="hiDown" aria-label="Highest octave down">&minus;</button><output id="hi"></output><button class="ctl" type="button" id="hiUp" aria-label="Highest octave up">+</button></div>
-    <button class="ctl" type="button" id="regular">Use 1 to 7</button>
+    <button class="ctl" type="button" id="regular">Use basic 1 to 7</button>
     <p class="hint">Each sound only plays notes it really has. Very low notes can be hard to hear on a phone speaker.</p>
     <h3>Keys</h3>
     <label class="opt"><input type="checkbox" id="names">Note names on keys</label>
@@ -400,8 +409,10 @@ body.bubbles .w span,body.bubbles .b span{background:var(--bfill);color:var(--bt
     src.playbackRate.value=v.rate;
     if(row.length>2){ src.loop=true; src.loopStart=row[2]; src.loopEnd=row[3]; }
     else { v.buffer=buffer; v.key=pick.sound.id+"-"+row[0]; }   // fades by itself (piano, guitar, harp)
-    g.gain.setValueAtTime(1,now);
-    src.connect(g); src.start(now); v.nodes.push(src);
+    var late=(window.START[pick.sound.id]||{})[row[0]];   // [seconds to skip into a swelling note, short push]
+    if(late){ g.gain.setValueAtTime(0,now); g.gain.linearRampToValueAtTime(late[1],now+0.03); g.gain.linearRampToValueAtTime(1,now+0.55); }
+    else g.gain.setValueAtTime(1,now);
+    src.connect(g); src.start(now,late?late[0]:0); v.nodes.push(src);
   }
 
   // ---- every note about equally loud. Recordings have a measured multiplier (window.TRIM); computer tones are worked out here.
@@ -711,6 +722,11 @@ body.bubbles .w span,body.bubbles .b span{background:var(--bfill);color:var(--bt
   function showRange(){
     $("lo").textContent=settings.lo; $("hi").textContent=settings.hi;
     small();
+    var cells="";
+    for(var o=OCT_MIN;o<=OCT_MAX;o++) cells+='<span class="'+(o<1||o>7?"extra":"")+(o>=settings.lo&&o<=settings.hi?" on":"")+'">'+o+'</span>';
+    $("scale").innerHTML=cells;
+    var low=settings.lo<1, high=settings.hi>7;
+    $("rangeNote").textContent="Yours: "+settings.lo+" to "+settings.hi+" - "+(low&&high?"goes too low and too high for a regular piano.":low?"goes lower than basic.":high?"goes higher than basic.":"inside the basic range.");
     $("loDown").disabled=settings.lo<=OCT_MIN; $("loUp").disabled=settings.lo>=OCT_MAX;
     $("hiDown").disabled=settings.hi<=OCT_MIN; $("hiUp").disabled=settings.hi>=OCT_MAX;
   }
