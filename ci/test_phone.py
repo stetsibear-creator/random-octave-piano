@@ -94,6 +94,7 @@ def locate(name):
     # Full screen: no status or navigation bar takes height. Upright, the camera strip sits above the page.
     bars = adb("shell", "dumpsys window | grep -E 'InsetsSource id=.*type=(statusBars|navigationBars)'")
     check("visible=true" not in bars and "visible=false" in bars, f"{name}: full screen, phone bars hidden")
+    check(width * scale >= screen_w - 4, f"{name}: page {width * scale:.0f} of {screen_w} pixels wide")
     check(height * scale >= screen_h - 4, f"{name}: page {height * scale:.0f} of {screen_h} pixels high")
     fits = page.js("""(()=>[...document.querySelectorAll('header button,[data-note],#out,#inst,#sub,#hz,#title')].every(e=>{
         const r=e.getBoundingClientRect();return r.left>=0&&r.top>=0&&r.right<=innerWidth+1&&r.bottom<=innerHeight+1}))()""")

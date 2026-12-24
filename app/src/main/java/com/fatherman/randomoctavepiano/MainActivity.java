@@ -50,8 +50,10 @@ public class MainActivity extends Activity {
         web.setWebViewClient(new LocalFiles());
 
         // Use the whole screen. The page is told how big the camera strip is, so its background fills it.
-        getWindow().getAttributes().layoutInDisplayCutoutMode =
-                WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+        WindowManager.LayoutParams window = getWindow().getAttributes();
+        window.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+        getWindow().setAttributes(window);
+        getWindow().setDecorFitsSystemWindows(false); // or Android keeps the camera strip for itself
         FrameLayout screen = new FrameLayout(this);
         screen.setBackgroundColor(getColor(R.color.page));
         screen.addView(web);
