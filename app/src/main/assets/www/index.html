@@ -157,19 +157,34 @@ body.bubbles .w span,body.bubbles .b span{background:var(--bfill);color:var(--bt
 .dirs{display:grid;grid-template-columns:repeat(3,56px);gap:6px}
 .dirs .ctl{min-width:0;padding:0;font-size:1.3rem}
 #low{color:#c0453b;font-size:.9rem;margin:6px 0}
+.ver{font-size:.75rem;font-weight:600;color:var(--muted);letter-spacing:0;white-space:nowrap}
+#title .ver{margin-left:8px}
+.ver.side{display:block;line-height:1.1}
+@media (orientation:portrait){ .ver.side{display:none} }
+body.bubbles .ver{background:var(--bfill);color:var(--btext);border-radius:999px;padding:0 6px}
+/* game: the ? is a button, and its fill drops while the note plays */
+#out.ask{position:relative;isolation:isolate;overflow:hidden;width:fit-content;min-width:1.5em;margin-left:auto;margin-right:auto;padding:0 .3em;border:2px solid var(--line);border-radius:22px;cursor:pointer;touch-action:manipulation}
+#out.ask::before{content:"";position:absolute;left:0;right:0;bottom:0;height:0;background:var(--accent);opacity:.4;z-index:-1}
+#out.ask.playing::before{animation:drain var(--dur,1.8s) linear forwards}
+body.bubbles #out.ask::before{background:var(--bline)}
+@keyframes drain{from{height:100%}to{height:0}}
+#quick small{display:block;font-size:.75rem;font-weight:500}
+.frac{margin-left:auto;color:var(--muted);font-size:.85rem;font-variant-numeric:tabular-nums}
+#scale span.part{opacity:.6}
+.step select{font:inherit;font-weight:700;height:48px;min-width:120px;border:1px solid var(--line);border-radius:12px;background:var(--panel);color:var(--fg);padding:0 10px}
 </style>
 </head>
 <body>
 <header>
-  <h1 id="title" class="up">Octaves</h1>
+  <h1 id="title" class="up">Octaves<small class="ver"></small></h1>
   <div class="left">
     <button id="replay" class="ctl" type="button" disabled>Replay</button>
     <button id="pedal" class="ctl" type="button" aria-pressed="false">Pedal</button>
   </div>
-  <div class="read"><div id="out" class="blank">&nbsp;</div><div id="inst" class="up"></div><div id="sub" role="status">Tap a key</div><div id="hz" class="up"></div></div>
+  <div class="read"><small class="ver side"></small><div id="out" class="blank">&nbsp;</div><div id="inst" class="up"></div><div id="sub" role="status">Tap a key</div><div id="hz" class="up"></div></div>
   <div id="quick" class="up" role="group" aria-label="Sound">
-    <button id="onlyPiano" class="ctl" type="button">Piano</button>
-    <button id="onlyPure" class="ctl" type="button">Pure tone</button>
+    <button id="onlyPiano" class="ctl" type="button">Piano<small id="fracPiano"></small></button>
+    <button id="onlyPure" class="ctl" type="button">Pure tone<small id="fracPure"></small></button>
     <button id="moreSounds" class="ctl" type="button">More sounds<small id="mix"></small></button>
   </div>
   <div class="right">
@@ -185,17 +200,20 @@ body.bubbles .w span,body.bubbles .b span{background:var(--bfill);color:var(--bt
   <div id="panel" role="dialog" aria-modal="true" aria-labelledby="ttl">
     <div class="top"><h2 id="ttl">Settings</h2><button id="close" type="button">Done</button></div>
     <h3>Sounds</h3>
-    <p class="hint">This is your More sounds mix. Pick one, or several to get a random one on each key press.</p>
+    <p class="hint">This is your More sounds mix. Pick one, or several to get a random one on each key press. The numbers are how many notes in your range each sound can play.</p>
     <div id="list"></div>
-    <h3>Octave range</h3>
+    <h3>Note range</h3>
+    <p class="hint">A regular piano runs from A0 to C8. Basic is C1 to B7. You can go from C0 to B8.</p>
+    <div class="step"><span>Start note</span><select id="from" aria-label="Start note"></select></div>
+    <div class="step"><span>End note</span><select id="to" aria-label="End note"></select></div>
     <div id="scale" aria-hidden="true"></div>
     <div id="scaleKey" aria-hidden="true"><span>Too low</span><span>Basic piano: 1 to 7</span><span>Too high</span></div>
-    <p class="hint">Basic = the octaves a regular piano has all 12 notes in. Octave 0 is extra low (a real piano has only 3 notes there). Octave 8 is extra high (only 1 note).</p>
     <p id="rangeNote"></p>
-    <div class="step"><span>Lowest octave</span><button class="ctl" type="button" id="loDown" aria-label="Lowest octave down">&minus;</button><output id="lo"></output><button class="ctl" type="button" id="loUp" aria-label="Lowest octave up">+</button></div>
-    <div class="step"><span>Highest octave</span><button class="ctl" type="button" id="hiDown" aria-label="Highest octave down">&minus;</button><output id="hi"></output><button class="ctl" type="button" id="hiUp" aria-label="Highest octave up">+</button></div>
-    <button class="ctl" type="button" id="regular">Use basic 1 to 7</button>
-    <p class="hint">Each sound only plays notes it really has. Very low notes can be hard to hear on a phone speaker.</p>
+    <button class="ctl" type="button" id="regular">Use basic C1 to B7</button>
+    <p class="hint">Very low notes can be hard to hear on a phone speaker.</p>
+    <h3>Animals</h3>
+    <label class="opt"><input type="checkbox" id="pets">Skip sounds that may bother animals</label>
+    <p class="hint">Stops notes above B5 (about 1,000 Hz). Dogs hear 1,000 to 8,000 Hz especially well, and beeps bother them more than low steady sounds. No study says which notes bother pets, so this is a careful guess.</p>
     <h3>Keys</h3>
     <label class="opt"><input type="checkbox" id="names">Note names on keys</label>
     <h3>Colors</h3>
@@ -266,8 +284,10 @@ body.bubbles .w span,body.bubbles .b span{background:var(--bfill);color:var(--bt
   ];
   var BY_ID={}; SOUNDS.forEach(function(s){BY_ID[s.id]=s});
   var OCT_MIN=0, OCT_MAX=8, STORE="rop.settings.v1";
+  var LOW=12, TOP=119, PET_TOP=83;                     // C0, B8, B5
+  var BUILD="dev";                                      // the GitHub build writes its number here
 
-  var settings={sounds:["piano"],mode:"piano",loadout:null,names:true,lo:2,hi:6};
+  var settings={sounds:["piano"],mode:"piano",loadout:null,names:true,from:36,to:95,pets:false};   // notes as numbers: C2=36, B6=95
   settings.look={bgOn:false,textOn:false,n:2,shape:"line",dir:7,colors:["#3d6fd1","#ee4266","#ffd23f","#2e8b57","#7b2cbf","#0b1020"],text:"#111111",fill:"#ffffff",line:"#111111"};
   function isColor(c){ return /^#[0-9a-f]{6}$/i.test(c) }
   function loadLook(o){
@@ -292,7 +312,10 @@ body.bubbles .w span,body.bubbles .b span{background:var(--bfill);color:var(--bt
       if(typeof saved.names==="boolean") settings.names=saved.names;
       loadLook(saved.look);
       var oct=function(o){return Number.isInteger(o)&&o>=OCT_MIN&&o<=OCT_MAX};
-      if(oct(saved.lo)&&oct(saved.hi)&&saved.lo<=saved.hi){ settings.lo=saved.lo; settings.hi=saved.hi; }
+      if(oct(saved.lo)&&oct(saved.hi)&&saved.lo<=saved.hi){ settings.from=12*(saved.lo+1); settings.to=12*(saved.hi+1)+11; }   // older builds saved whole octaves
+      var key=function(m){return Number.isInteger(m)&&m>=LOW&&m<=TOP};
+      if(key(saved.from)&&key(saved.to)&&saved.from<=saved.to){ settings.from=saved.from; settings.to=saved.to; }
+      settings.pets=saved.pets===true;
     }
   }catch(e){}
   if(settings.mode==="mine"&&!settings.loadout) settings.mode="piano";
@@ -357,23 +380,26 @@ body.bubbles .w span,body.bubbles .b span{background:var(--bfill);color:var(--bt
   }
 
   function rand(n){ return Math.floor(Math.random()*n) }
-  function octavesFor(snd,s,lo,hi){
+  var NAMES=["C","C#","D","D#","E","F","F#","G","G#","A","A#","B"];
+  function noteName(m){ return NAMES[m%12]+(Math.floor(m/12)-1) }
+  function allowed(snd,m){ return (!snd.range||(m>=snd.range[0]&&m<=snd.range[1]))&&(!settings.pets||m<=PET_TOP) }
+  function octavesFor(snd,s,from,to){
     var r=[];
-    for(var o=lo;o<=hi;o++){ var m=12*(o+1)+s; if(!snd.range||(m>=snd.range[0]&&m<=snd.range[1])) r.push(o); }
+    for(var o=OCT_MIN;o<=OCT_MAX;o++){ var m=12*(o+1)+s; if(m>=from&&m<=to&&allowed(snd,m)) r.push(o); }
     return r;
   }
   // random sound, then a random octave that is in the chosen range and that the sound can really play
   function choose(note){
     var picked=settings.sounds.map(function(id){return BY_ID[id]});
-    var can=picked.filter(function(x){return octavesFor(x,note.s,settings.lo,settings.hi).length});
+    var can=picked.filter(function(x){return octavesFor(x,note.s,settings.from,settings.to).length});
     var snd, oct, near=!can.length;
     if(!near){
       snd=can[rand(can.length)];
-      var octs=octavesFor(snd,note.s,settings.lo,settings.hi); oct=octs[rand(octs.length)];
-    }else{   // nothing picked reaches this range: play the closest octave the sound has
+      var octs=octavesFor(snd,note.s,settings.from,settings.to); oct=octs[rand(octs.length)];
+    }else{   // nothing picked reaches this range: play the closest note of this name the sound has
       snd=picked[rand(picked.length)];
-      var gap=function(o){return Math.max(settings.lo-o,o-settings.hi,0)};
-      oct=octavesFor(snd,note.s,OCT_MIN,OCT_MAX).reduce(function(a,b){return gap(b)<gap(a)?b:a});
+      var gap=function(o){var m=12*(o+1)+note.s; return Math.max(settings.from-m,m-settings.to,0)};
+      oct=octavesFor(snd,note.s,LOW,TOP).reduce(function(a,b){return gap(b)<gap(a)?b:a});
     }
     return {sound:snd,oct:oct,midi:12*(oct+1)+note.s,note:note,near:near};
   }
@@ -381,7 +407,7 @@ body.bubbles .w span,body.bubbles .b span{background:var(--bfill);color:var(--bt
   function say(text,dup){ sub.textContent=text; sub.classList.toggle("dup",!!dup); sub.parentNode.classList.toggle("msg",!dup) }   // dup: already on the upright screen
   function small(p){
     if(p!==undefined) shown=p;
-    var t=settings.lo===settings.hi?"octave "+settings.lo:"octaves "+settings.lo+"-"+settings.hi;
+    var t=settings.from===settings.to?noteName(settings.from):noteName(settings.from)+" to "+noteName(settings.to);
     if(shown) t=(440*Math.pow(2,(shown.midi-69)/12)).toFixed(1)+" Hz \u00b7 "+(shown.near?"closest it can play":t);
     $("hz").textContent=t;
   }
@@ -426,7 +452,7 @@ body.bubbles .w span,body.bubbles .b span{background:var(--bfill);color:var(--bt
     var parts=id==="pure"?[[1,0.22]]:[[1,0.197],[2,0.061],[3,0.022]];     // [times the pitch, strength]
     var peak=id==="pure"?0.22:0.44;
     var heard=parts.reduce(function(t,p){ return t+Math.pow(p[1]*Math.pow(10,ear(f*p[0])/20),2)/2 },0);
-    return Math.min(Math.pow(10,window.LOUD/20)/Math.sqrt(heard), 0.9/peak);   // never past full volume
+    return Math.min(Math.pow(10,window.LOUD/20)/Math.sqrt(heard), (f<32?0.45:0.9)/peak);   // never past full volume; the lowest, unhearable ones much less
   }
 
   function nearest(id,midi){
@@ -584,7 +610,7 @@ body.bubbles .w span,body.bubbles .b span{background:var(--bfill);color:var(--bt
 
   function stopAll(){
     Array.from(live).forEach(kill);
-    held={}; crowd(); ringing=[]; replayVoice=null; pedalDown=pedalLocked=false; resetPedal(); resetReplay();
+    held={}; crowd(); ringing=[]; out.classList.remove("playing"); replayVoice=null; pedalDown=pedalLocked=false; resetPedal(); resetReplay();
     showPedal(); $("replay").classList.remove("on");
     NOTES.forEach(function(n){ keyEls[n.n].classList.remove("down") });
   }
@@ -618,28 +644,40 @@ body.bubbles .w span,body.bubbles .b span{background:var(--bfill);color:var(--bt
     if(document.hidden||document.body.classList.contains("open")){ game.paused=true; return; }
     game.paused=false; game.waiting=true;
     unmark(); stopAll();
-    game.target=lastPick=choose(NOTES[rand(NOTES.length)]);
+    var pool=NOTES.filter(function(n){ return settings.sounds.some(function(id){ return octavesFor(BY_ID[id],n.s,settings.from,settings.to).length }) });
+    if(!pool.length) pool=NOTES;
+    game.target=lastPick=choose(pool[rand(pool.length)]);
     $("replay").disabled=false;
     noted("?"); say("Which note? "+score()); named(game.target); small(null);
-    limit(play(game.target),1800);
+    ask(true); limit(play(game.target),HEAR); drain();
   }
+  var HEAR=1800;
+  function drain(){ out.classList.remove("playing"); void out.offsetWidth; out.style.setProperty("--dur",HEAR+"ms"); out.classList.add("playing"); }
+  function ask(on){   // the ? on screen works as a "hear it again" button
+    out.classList.toggle("ask",on); if(!on) out.classList.remove("playing");
+    if(on){ out.setAttribute("role","button"); out.setAttribute("aria-label","Hear it again"); out.tabIndex=0; }
+    else ["role","aria-label","tabindex"].forEach(function(a){ out.removeAttribute(a) });
+  }
+  function hearAgain(){ if(!game||!game.waiting) return; stopAll(); limit(play(game.target),HEAR); drain(); }
+  out.addEventListener("click",hearAgain);
+  out.addEventListener("keydown",function(e){ if(e.key===" "||e.key==="Enter"){ e.preventDefault(); hearAgain(); } });
   function answer(note){
     if(!game.waiting) return;
-    game.waiting=false; game.total++;
+    game.waiting=false; game.total++; ask(false);
     var t=game.target, right=note.s===t.note.s;
     if(right) game.right++;
     else keyEls[note.n].classList.add("bad");
     keyEls[t.note.n].classList.add("good");
     noted(t.note.n+t.oct); named(t); small(t);
     say((right?"Right. ":"No, you tapped "+note.n+". ")+score());
-    game.timer=setTimeout(nextRound,right?1200:2200);
+    game.timer=setTimeout(nextRound,right?300:700);
   }
   function toggleGame(){
     stopAll(); unmark();
     var b=$("game");
     if(game){
       clearTimeout(game.timer);
-      noted(""); say("Game over. "+score()); named(null); small(null);
+      ask(false); noted(""); say("Game over. "+score()); named(null); small(null);
       game=null;
     }else game={right:0,total:0};
     b.textContent=game?"End game":"Game"; b.classList.toggle("on",!!game); b.setAttribute("aria-pressed",!!game);
@@ -689,6 +727,7 @@ body.bubbles .w span,body.bubbles .b span{background:var(--bfill);color:var(--bt
       settings.loadout=picked; useMode("mine");
     });
     label.appendChild(box); label.appendChild(document.createTextNode(s.name));
+    var frac=document.createElement("span"); frac.className="frac"; frac.id="frac-"+s.id; label.appendChild(frac);
     $("list").appendChild(label);
   });
   // the sound buttons on the upright screen
@@ -719,25 +758,40 @@ body.bubbles .w span,body.bubbles .b span{background:var(--bfill);color:var(--bt
   function applyNames(){ piano.classList.toggle("nonames",!settings.names) }
   $("names").checked=settings.names;
   $("names").addEventListener("change",function(){ settings.names=this.checked; save(); applyNames() });
-  function showRange(){
-    $("lo").textContent=settings.lo; $("hi").textContent=settings.hi;
-    small();
-    var cells="";
-    for(var o=OCT_MIN;o<=OCT_MAX;o++) cells+='<span class="'+(o<1||o>7?"extra":"")+(o>=settings.lo&&o<=settings.hi?" on":"")+'">'+o+'</span>';
-    $("scale").innerHTML=cells;
-    var low=settings.lo<1, high=settings.hi>7;
-    $("rangeNote").textContent="Yours: "+settings.lo+" to "+settings.hi+" - "+(low&&high?"goes too low and too high for a regular piano.":low?"goes lower than basic.":high?"goes higher than basic.":"inside the basic range.");
-    $("loDown").disabled=settings.lo<=OCT_MIN; $("loUp").disabled=settings.lo>=OCT_MAX;
-    $("hiDown").disabled=settings.hi<=OCT_MIN; $("hiUp").disabled=settings.hi>=OCT_MAX;
+  function noteCount(snd){
+    var have=0, total=0;
+    for(var m=settings.from;m<=settings.to;m++){ total++; if(allowed(snd,m)) have++; }
+    return have+"/"+total;
   }
-  function setRange(lo,hi){ settings.lo=lo; settings.hi=hi; save(); showRange(); }
+  function showRange(){
+    $("from").value=settings.from; $("to").value=settings.to; $("pets").checked=settings.pets;
+    small();
+    SOUNDS.forEach(function(x){ $("frac-"+x.id).textContent=noteCount(x) });
+    $("fracPiano").textContent=noteCount(BY_ID.piano)+" notes"; $("fracPure").textContent=noteCount(BY_ID.pure)+" notes";
+    var cells="";
+    for(var o=OCT_MIN;o<=OCT_MAX;o++){
+      var a=12*(o+1), b=a+11, on=settings.from<=b&&settings.to>=a, part=on&&(settings.from>a||settings.to<b);
+      cells+='<span class="'+(o<1||o>7?"extra":"")+(on?" on":"")+(part?" part":"")+'">'+o+'</span>';
+    }
+    $("scale").innerHTML=cells;
+    var low=settings.from<24, high=settings.to>107;
+    $("rangeNote").textContent="Yours: "+noteName(settings.from)+" to "+noteName(settings.to)+" - "+(low&&high?"goes too low and too high for a regular piano.":low?"goes lower than basic.":high?"goes higher than basic.":"inside the basic range.");
+  }
+  function setRange(from,to){
+    settings.from=from; settings.to=to; save(); showRange();
+    if(lastPick&&settings.pets&&lastPick.midi>PET_TOP){ lastPick=null; $("replay").disabled=true; }
+  }
+  ["from","to"].forEach(function(id){
+    var sel=$(id);
+    for(var m=LOW;m<=TOP;m++){ var o=document.createElement("option"); o.value=m; o.textContent=noteName(m); sel.appendChild(o); }
+  });
   // moving one end past the other drags the other with it
-  $("loDown").addEventListener("click",function(){ setRange(settings.lo-1,settings.hi) });
-  $("loUp").addEventListener("click",function(){ setRange(settings.lo+1,Math.max(settings.hi,settings.lo+1)) });
-  $("hiDown").addEventListener("click",function(){ setRange(Math.min(settings.lo,settings.hi-1),settings.hi-1) });
-  $("hiUp").addEventListener("click",function(){ setRange(settings.lo,settings.hi+1) });
-  $("regular").addEventListener("click",function(){ setRange(1,7) });
+  $("from").addEventListener("change",function(){ var m=+this.value; setRange(m,Math.max(settings.to,m)) });
+  $("to").addEventListener("change",function(){ var m=+this.value; setRange(Math.min(settings.from,m),m) });
+  $("regular").addEventListener("click",function(){ setRange(24,107) });
+  $("pets").addEventListener("change",function(){ settings.pets=this.checked; setRange(settings.from,settings.to) });
   showRange();
+  Array.prototype.forEach.call(document.querySelectorAll(".ver"),function(e){ e.textContent="Build "+BUILD });
   function openPanel(on){
     stopAll(); document.body.classList.toggle("open",on); (on?$("close"):$("gear")).focus({preventScroll:true});
     if(!on) resume();

@@ -29,6 +29,8 @@ jobs:
         run: |
           mkdir -p out
           set -o pipefail
+          sed -i 's/var BUILD="dev"/var BUILD="${{ github.run_number }}"/' app/src/main/assets/www/index.html
+          grep -q 'var BUILD="${{ github.run_number }}"' app/src/main/assets/www/index.html
           gradle :app:assembleDebug -Pvc=${{ github.run_number }} --no-daemon --stacktrace 2>&1 | tee out/build.txt
       - name: Allow the virtual phone to use the processor
         if: inputs.test
