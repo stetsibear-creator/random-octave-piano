@@ -592,19 +592,26 @@ body.bubbles #replay.use{border-color:color-mix(in srgb,var(--btext) 70%,var(--b
   }
 
   // ---- replay: works like a key holding the last note
+  // holding Replay holds the note; the colour starts to drain only when the finger lifts
+  var replayHold=0;
   function replayPress(){
-    if(!lastPick) return;
-    if(game){ if(game.waiting) hearAgain(); return; }   // in the game a tap plays the whole note
-    if(replayVoice) kill(replayVoice);
-    replayVoice=play(lastPick);
-    if(pedalOn()) sustain(replayVoice);
-    dropFill(HEAR);
+    if(!lastPick||(game&&!game.waiting)) return;
+    clearTimeout(replayHold);
+    if(game) Array.from(live).forEach(kill); else if(replayVoice) kill(replayVoice);   // not stopAll: it would forget the finger is down
+    stopDrop();
+    var v=replayVoice=play(game?game.target:lastPick);
+    replayHold=setTimeout(function(){ sustain(v) },450);   // a quick tap sounds as before
+    $("replay").style.backgroundImage="linear-gradient(var(--drop),var(--drop))";
   }
   function replayLift(){
-    var v=replayVoice; replayVoice=null;
+    var v=replayVoice; replayVoice=null; clearTimeout(replayHold);
     if(!v) return;
-    if(!pedalOn()) stopDrop();
-    if(pedalOn()) keep(v); else if(v.out) kill(v); else limit(v,300);
+    if(game){   // plays on a little after the lift, draining
+      limit(v,(v.out?(ctx.currentTime-v.start)*1000:0)+HEAR); dropFill(HEAR); return;
+    }
+    if(pedalOn()){ keep(v); dropFill(HEAR); return; }
+    if(v.out) kill(v); else limit(v,300);
+    dropFill(300);
   }
 
   // a button that acts for as long as it is held
@@ -690,7 +697,6 @@ body.bubbles #replay.use{border-color:color-mix(in srgb,var(--btext) 70%,var(--b
     })();
   }
   function stopDrop(){ cancelAnimationFrame(dropFrame); $("replay").style.backgroundImage=""; }
-  function hearAgain(){ stopAll(); limit(play(game.target),HEAR); dropFill(HEAR); }
   function after(rest){ clearTimeout(game.timer); game.timer=setTimeout(nextRound,rest+settings.gap); }
   // the tapped note on the same instrument as the question, in the same octave or the nearest one it has
   function guess(note,id){
@@ -842,7 +848,7 @@ body.bubbles #replay.use{border-color:color-mix(in srgb,var(--btext) 70%,var(--b
   $("skipLow").addEventListener("change",function(){ settings.skipLow=this.checked; setRange(settings.from,settings.to) });
   $("pets").addEventListener("change",function(){ settings.pets=this.checked; setRange(settings.from,settings.to) });
   showRange();
-  Array.prototype.forEach.call(document.querySelectorAll(".ver"),function(e){ e.textContent="Build "+BUILD });
+  Array.prototype.forEach.call(document.querySelectorAll(".ver"),function(e){ e.textContent="v "+(+BUILD?Math.floor(BUILD/10)+"."+BUILD%10:BUILD) });
   function openPanel(on){
     stopAll(); document.body.classList.toggle("open",on); (on?$("close"):$("gear")).focus({preventScroll:true});
     if(!on&&game) nextRound();   // settings may have changed what can be asked

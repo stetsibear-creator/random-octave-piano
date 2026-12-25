@@ -9,7 +9,7 @@ android {
         minSdk 30
         targetSdk 34
         versionCode Integer.parseInt((project.findProperty('vc') ?: '1').toString())
-        versionName "1.0"
+        versionName((project.findProperty('vc') ?: '1').toString().toInteger().with { "${it.intdiv(10)}.${it % 10}".toString() })
     }
 
     signingConfigs {
