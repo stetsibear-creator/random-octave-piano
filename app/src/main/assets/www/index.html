@@ -110,6 +110,12 @@ button:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid
 details{margin-top:18px;font-size:.8rem;color:var(--muted);-webkit-user-select:text;user-select:text}
 summary{min-height:44px;display:flex;align-items:center;cursor:pointer;color:var(--fg);font-size:.95rem}
 details p{margin:0 0 10px;overflow-wrap:anywhere}
+.group{margin:8px 0 0;padding:0 12px;border:1px solid var(--line);border-radius:12px;font-size:1rem;color:var(--fg);-webkit-user-select:none;user-select:none}
+.group>summary{min-height:52px;justify-content:space-between;list-style:none;font-size:1.05rem;font-weight:700}
+.group>summary::-webkit-details-marker{display:none}
+.group>summary::after{content:"\25BE"}
+.group[open]>summary::after{content:"\25B4"}
+.group[open]{padding-bottom:12px}
 
 /* custom colours: every bit of text sits in a snug round bubble */
 body.bubbles #title,body.bubbles #out,body.bubbles #inst,body.bubbles #sub,body.bubbles #hz{
@@ -200,13 +206,13 @@ body.bubbles #replay.use{border-color:color-mix(in srgb,var(--btext) 70%,var(--b
 <div id="shade">
   <div id="panel" role="dialog" aria-modal="true" aria-labelledby="ttl">
     <div class="top"><h2 id="ttl">Settings</h2><button id="close" type="button">Done</button></div>
-    <h3>Sounds</h3>
+    <details class="group" id="gSounds">
+      <summary>Sounds (instruments)</summary>
     <p class="hint">This is your More sounds mix. Pick one, or several to get a random one on each key press. The numbers are how many notes in your range each sound can play.</p>
     <div id="list"></div>
-    <h3>Game</h3>
-    <div class="step"><span>Pause before next note</span><select id="gap" aria-label="Pause before next note"></select></div>
-    <p class="hint">How long it stays quiet after you lift your finger off your answer.</p>
-    <h3>Note range</h3>
+    </details>
+    <details class="group" id="gRange">
+      <summary>Note range</summary>
     <p class="hint">A regular piano runs from A0 to C8. Basic is C1 to B7. You can go from C0 to B8.</p>
     <div class="step"><span>Start note</span><select id="from" aria-label="Start note"></select></div>
     <div class="step"><span>End note</span><select id="to" aria-label="End note"></select></div>
@@ -214,16 +220,27 @@ body.bubbles #replay.use{border-color:color-mix(in srgb,var(--btext) 70%,var(--b
     <div id="scaleKey" aria-hidden="true"><span>Too low</span><span>Basic piano: 1 to 7</span><span>Too high</span></div>
     <p id="rangeNote"></p>
     <button class="ctl" type="button" id="regular">Use basic C1 to B7</button>
+    </details>
+    <details class="group" id="gSkip">
+      <summary>Notes to skip</summary>
     <p class="hint">Very low notes can be hard to hear on a phone speaker.</p>
     <label class="opt"><input type="checkbox" id="skipLow">Skip notes too deep to hear</label>
     <p class="hint">A phone speaker can barely play very deep notes. When on, pure tone starts at G3, original tone at C3 and instruments at C1. Turn off for headphones.</p>
-    <h3>Animals</h3>
     <label class="opt"><input type="checkbox" id="pets">Skip sounds that may bother animals</label>
     <p class="hint">Stops notes above B5 (about 1,000 Hz). Dogs hear 1,000 to 8,000 Hz especially well, and beeps bother them more than low steady sounds. No study says which notes bother pets, so this is a careful guess.</p>
-    <h3>Keys</h3>
+    </details>
+    <details class="group" id="gKeys">
+      <summary>Keys</summary>
     <label class="opt"><input type="checkbox" id="names">Note names on keys</label>
     <label class="opt"><input type="checkbox" id="sharps">Sharps and flats (black keys)</label>
-    <h3>Colors</h3>
+    </details>
+    <details class="group" id="gGame">
+      <summary>Guessing game</summary>
+    <div class="step"><span>Pause before next note</span><select id="gap" aria-label="Pause before next note"></select></div>
+    <p class="hint">How long it stays quiet after you lift your finger off your answer.</p>
+    </details>
+    <details class="group" id="gColors">
+      <summary>Colors</summary>
     <div class="two">
       <label class="opt"><input type="checkbox" id="bgOn">Custom background</label>
       <label class="opt"><input type="checkbox" id="textOn">Text bubble colors</label>
@@ -249,6 +266,7 @@ body.bubbles #replay.use{border-color:color-mix(in srgb,var(--btext) 70%,var(--b
       <div id="wheelBox"><canvas id="wheel" width="440" height="440" aria-label="Color wheel"></canvas><div id="dot"></div></div>
       <label class="bar">Darkness<input type="range" id="val" min="0" max="100"></label>
     </div>
+    </details>
     <details>
       <summary>Sound credits</summary>
       <p>Piano: Versilian Community Sample Library by Versilian Studios, CC0. github.com/sgossner/VCSL</p>
@@ -802,7 +820,7 @@ body.bubbles #replay.use{border-color:color-mix(in srgb,var(--btext) 70%,var(--b
     var now=performance.now(), twice=now-moreAt<450;
     moreAt=twice?0:now;
     if(settings.loadout) useMode("mine");
-    if(twice||!settings.loadout) openPanel(true);
+    if(twice||!settings.loadout){ openPanel(true); $("gSounds").open=true; }
   });
   showQuick();
   function applyNames(){ piano.classList.toggle("nonames",!settings.names) }
@@ -850,7 +868,8 @@ body.bubbles #replay.use{border-color:color-mix(in srgb,var(--btext) 70%,var(--b
   showRange();
   Array.prototype.forEach.call(document.querySelectorAll(".ver"),function(e){ e.textContent="v "+(+BUILD?Math.floor(BUILD/10)+"."+BUILD%10:BUILD) });
   function openPanel(on){
-    stopAll(); document.body.classList.toggle("open",on); (on?$("close"):$("gear")).focus({preventScroll:true});
+    stopAll(); document.body.classList.toggle("open",on);
+    if(on) Array.prototype.forEach.call(document.querySelectorAll(".group"),function(g){ g.open=false }); (on?$("close"):$("gear")).focus({preventScroll:true});
     if(!on&&game) nextRound();   // settings may have changed what can be asked
   }
   $("gear").addEventListener("click",function(){ openPanel(true) });
