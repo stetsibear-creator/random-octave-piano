@@ -203,6 +203,9 @@ body.bubbles #replay.use{border-color:color-mix(in srgb,var(--btext) 70%,var(--b
     <h3>Sounds</h3>
     <p class="hint">This is your More sounds mix. Pick one, or several to get a random one on each key press. The numbers are how many notes in your range each sound can play.</p>
     <div id="list"></div>
+    <h3>Game</h3>
+    <div class="step"><span>Pause before next note</span><select id="gap" aria-label="Pause before next note"></select></div>
+    <p class="hint">How long it stays quiet after you lift your finger off your answer.</p>
     <h3>Note range</h3>
     <p class="hint">A regular piano runs from A0 to C8. Basic is C1 to B7. You can go from C0 to B8.</p>
     <div class="step"><span>Start note</span><select id="from" aria-label="Start note"></select></div>
@@ -284,14 +287,15 @@ body.bubbles #replay.use{border-color:color-mix(in srgb,var(--btext) 70%,var(--b
     {id:"saxophone",name:"Saxophone",range:[49,81]},
     {id:"trumpet",name:"Trumpet",range:[53,84]},
     {id:"harp",name:"Harp",range:[28,101]},
-    {id:"organ",name:"Organ",range:[36,84]}
+    {id:"organ",name:"Organ",range:[60,84]}
   ];
   var BY_ID={}; SOUNDS.forEach(function(s){BY_ID[s.id]=s});
   var OCT_MIN=0, OCT_MAX=8, STORE="rop.settings.v1";
   var LOW=12, TOP=119, PET_TOP=83;                     // C0, B8, B5
+  var GAPS=[300,500,1000,1500,2000,3000,5000];   // pause choices in the game
   var BUILD="dev";                                      // the GitHub build writes its number here
 
-  var settings={sounds:["piano"],mode:"piano",loadout:null,names:true,from:36,to:95,pets:false,sharps:true,skipLow:true};   // notes as numbers: C2=36, B6=95
+  var settings={sounds:["piano"],mode:"piano",loadout:null,names:true,from:36,to:95,pets:false,sharps:true,skipLow:true,gap:1000};   // notes as numbers: C2=36, B6=95
   settings.look={bgOn:false,textOn:false,n:2,shape:"line",dir:7,colors:["#3d6fd1","#ee4266","#ffd23f","#2e8b57","#7b2cbf","#0b1020"],text:"#111111",fill:"#ffffff",line:"#111111"};
   function isColor(c){ return /^#[0-9a-f]{6}$/i.test(c) }
   function loadLook(o){
@@ -319,7 +323,7 @@ body.bubbles #replay.use{border-color:color-mix(in srgb,var(--btext) 70%,var(--b
       if(oct(saved.lo)&&oct(saved.hi)&&saved.lo<=saved.hi){ settings.from=12*(saved.lo+1); settings.to=12*(saved.hi+1)+11; }   // older builds saved whole octaves
       var key=function(m){return Number.isInteger(m)&&m>=LOW&&m<=TOP};
       if(key(saved.from)&&key(saved.to)&&saved.from<=saved.to){ settings.from=saved.from; settings.to=saved.to; }
-      settings.pets=saved.pets===true; settings.sharps=saved.sharps!==false; settings.skipLow=saved.skipLow!==false;
+      settings.pets=saved.pets===true; settings.sharps=saved.sharps!==false; settings.skipLow=saved.skipLow!==false; settings.gap=GAPS.indexOf(saved.gap)>=0?saved.gap:1000;
     }
   }catch(e){}
   if(settings.mode==="mine"&&!settings.loadout) settings.mode="piano";
@@ -624,6 +628,7 @@ body.bubbles #replay.use{border-color:color-mix(in srgb,var(--btext) 70%,var(--b
   var resetReplay=holdButton($("replay"),replayPress,replayLift);
 
   function stopAll(){
+    if(game&&Object.keys(held).some(function(k){return held[k].guess})) after(0);
     Array.from(live).forEach(kill);
     held={}; crowd(); ringing=[]; stopDrop(); replayVoice=null; pedalDown=pedalLocked=false; resetPedal(); resetReplay();
     showPedal();
@@ -633,7 +638,7 @@ body.bubbles #replay.use{border-color:color-mix(in srgb,var(--btext) 70%,var(--b
   // ---- keys
   function keyDown(note,id){
     if(held[id]||(!note.w&&!settings.sharps)) return;
-    if(game){ answer(note); return; }
+    if(game){ if(game.waiting) guess(note,id); return; }
     var pick=choose(note);
     noted(note.n+pick.oct); say(describe(pick),true); named(pick); small(pick);
     lastPick=pick; $("replay").disabled=false;
@@ -645,6 +650,11 @@ body.bubbles #replay.use{border-color:color-mix(in srgb,var(--btext) 70%,var(--b
     var v=held[id];
     if(!v) return;
     delete held[id]; crowd();
+    if(v.guess){   // game answer: let it be heard for at least half a second, then stay quiet for the chosen pause
+      keyEls[v.pick.note.n].classList.remove("down");
+      limit(v,500); after(Math.max(0,500-(Date.now()-v.guess)));
+      return;
+    }
     var still=Object.keys(held).some(function(k){return held[k].pick.note===v.pick.note});
     if(!still) keyEls[v.pick.note.n].classList.remove("down");
     if(pedalOn()) keep(v); else if(v.out) kill(v); else limit(v,300);   // not loaded yet: still play it briefly
@@ -681,6 +691,17 @@ body.bubbles #replay.use{border-color:color-mix(in srgb,var(--btext) 70%,var(--b
   }
   function stopDrop(){ cancelAnimationFrame(dropFrame); $("replay").style.backgroundImage=""; }
   function hearAgain(){ stopAll(); limit(play(game.target),HEAR); dropFill(HEAR); }
+  function after(rest){ clearTimeout(game.timer); game.timer=setTimeout(nextRound,rest+settings.gap); }
+  // the tapped note on the same instrument as the question, in the same octave or the nearest one it has
+  function guess(note,id){
+    var t=game.target, snd=t.sound;
+    var octs=octavesFor(snd,note.s,settings.from,settings.to);
+    if(!octs.length) octs=octavesFor(snd,note.s,LOW,TOP);
+    var oct=octs.reduce(function(a,b){ return Math.abs(b-t.oct)<Math.abs(a-t.oct)?b:a });
+    answer(note); stopAll();
+    var v=play({sound:snd,oct:oct,midi:12*(oct+1)+note.s,note:note});
+    v.guess=Date.now(); held[id]=v; crowd(); keyEls[note.n].classList.add("down");
+  }
   function answer(note){
     if(!game.waiting) return;
     game.waiting=false; game.total++; clearTimeout(game.marks); unmark();
@@ -692,7 +713,6 @@ body.bubbles #replay.use{border-color:color-mix(in srgb,var(--btext) 70%,var(--b
     game.last=right?"Right. ":"No, "+t.note.n+t.oct+". You tapped "+note.n+". ";
     say(game.last+score());
     game.marks=setTimeout(unmark,right?300:700);
-    game.timer=setTimeout(nextRound,80);
   }
   function toggleGame(){
     stopAll(); unmark();
@@ -814,6 +834,9 @@ body.bubbles #replay.use{border-color:color-mix(in srgb,var(--btext) 70%,var(--b
   // moving one end past the other drags the other with it
   $("from").addEventListener("change",function(){ var m=+this.value; setRange(m,Math.max(settings.to,m)) });
   $("to").addEventListener("change",function(){ var m=+this.value; setRange(Math.min(settings.from,m),m) });
+  GAPS.forEach(function(ms){ var o=document.createElement("option"); o.value=ms; o.textContent=ms/1000+(ms===1000?" second":" seconds"); $("gap").appendChild(o) });
+  $("gap").value=settings.gap;
+  $("gap").addEventListener("change",function(){ settings.gap=+this.value; save() });
   $("regular").addEventListener("click",function(){ setRange(24,107) });
   $("sharps").addEventListener("change",function(){ settings.sharps=this.checked; setRange(settings.from,settings.to) });
   $("skipLow").addEventListener("change",function(){ settings.skipLow=this.checked; setRange(settings.from,settings.to) });
