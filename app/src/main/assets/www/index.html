@@ -213,7 +213,7 @@ body.bubbles #replay.use{border-color:color-mix(in srgb,var(--btext) 70%,var(--b
     <button class="ctl" type="button" id="regular">Use basic C1 to B7</button>
     <p class="hint">Very low notes can be hard to hear on a phone speaker.</p>
     <label class="opt"><input type="checkbox" id="skipLow">Skip notes too deep to hear</label>
-    <p class="hint">A phone speaker can barely play very deep notes. When on, pure tone starts at C3, original tone at C2 and instruments at C1. Turn off for headphones.</p>
+    <p class="hint">A phone speaker can barely play very deep notes. When on, pure tone starts at G3, original tone at C3 and instruments at C1. Turn off for headphones.</p>
     <h3>Animals</h3>
     <label class="opt"><input type="checkbox" id="pets">Skip sounds that may bother animals</label>
     <p class="hint">Stops notes above B5 (about 1,000 Hz). Dogs hear 1,000 to 8,000 Hz especially well, and beeps bother them more than low steady sounds. No study says which notes bother pets, so this is a careful guess.</p>
@@ -389,7 +389,7 @@ body.bubbles #replay.use{border-color:color-mix(in srgb,var(--btext) 70%,var(--b
   var NAMES=["C","C#","D","D#","E","F","F#","G","G#","A","A#","B"];
   function noteName(m){ return NAMES[m%12]+(Math.floor(m/12)-1) }
   function isBlack(m){ return [1,3,6,8,10].indexOf(m%12)>=0 }
-  function lowest(snd){ return snd.id==="pure"?48:snd.id==="original"?36:24 }   // C3, C2, C1
+  function lowest(snd){ return snd.id==="pure"?55:snd.id==="original"?48:24 }   // G3 (196 Hz), C3, C1
   function allowed(snd,m){ return (!settings.skipLow||m>=lowest(snd))&&(settings.sharps||!isBlack(m))&&(!snd.range||(m>=snd.range[0]&&m<=snd.range[1]))&&(!settings.pets||m<=PET_TOP) }
   function octavesFor(snd,s,from,to){
     var r=[];
