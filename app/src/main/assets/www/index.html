@@ -165,7 +165,8 @@ body.bubbles .ver{background:var(--bfill);color:var(--btext);border-radius:999px
 /* Replay: its colour drops while the sound plays; in the game it gets a gold border */
 #replay{--base:var(--panel);--drop:color-mix(in srgb,var(--accent) 60%,var(--panel))}
 body.bubbles #replay{--base:var(--bfill);--drop:color-mix(in srgb,var(--btext) 40%,var(--bfill))}
-#replay.use{border:6px solid #ffb300;box-shadow:0 0 0 3px #111,0 0 16px 5px #ffb300}
+#replay.use{border:3px solid var(--fg)}
+body.bubbles #replay.use{border-color:color-mix(in srgb,var(--btext) 70%,var(--bfill))}
 .b.off,.b.off.down{background:#9b9b9b;color:#e8e8e8;cursor:default}
 .b span{text-align:center;line-height:1.15}
 #quick small{display:block;font-size:.75rem;font-weight:500}
@@ -211,6 +212,8 @@ body.bubbles #replay{--base:var(--bfill);--drop:color-mix(in srgb,var(--btext) 4
     <p id="rangeNote"></p>
     <button class="ctl" type="button" id="regular">Use basic C1 to B7</button>
     <p class="hint">Very low notes can be hard to hear on a phone speaker.</p>
+    <label class="opt"><input type="checkbox" id="skipLow">Skip notes too deep to hear</label>
+    <p class="hint">A phone speaker can barely play very deep notes. When on, pure tone starts at C3, original tone at C2 and instruments at C1. Turn off for headphones.</p>
     <h3>Animals</h3>
     <label class="opt"><input type="checkbox" id="pets">Skip sounds that may bother animals</label>
     <p class="hint">Stops notes above B5 (about 1,000 Hz). Dogs hear 1,000 to 8,000 Hz especially well, and beeps bother them more than low steady sounds. No study says which notes bother pets, so this is a careful guess.</p>
@@ -288,7 +291,7 @@ body.bubbles #replay{--base:var(--bfill);--drop:color-mix(in srgb,var(--btext) 4
   var LOW=12, TOP=119, PET_TOP=83;                     // C0, B8, B5
   var BUILD="dev";                                      // the GitHub build writes its number here
 
-  var settings={sounds:["piano"],mode:"piano",loadout:null,names:true,from:36,to:95,pets:false,sharps:true};   // notes as numbers: C2=36, B6=95
+  var settings={sounds:["piano"],mode:"piano",loadout:null,names:true,from:36,to:95,pets:false,sharps:true,skipLow:true};   // notes as numbers: C2=36, B6=95
   settings.look={bgOn:false,textOn:false,n:2,shape:"line",dir:7,colors:["#3d6fd1","#ee4266","#ffd23f","#2e8b57","#7b2cbf","#0b1020"],text:"#111111",fill:"#ffffff",line:"#111111"};
   function isColor(c){ return /^#[0-9a-f]{6}$/i.test(c) }
   function loadLook(o){
@@ -316,7 +319,7 @@ body.bubbles #replay{--base:var(--bfill);--drop:color-mix(in srgb,var(--btext) 4
       if(oct(saved.lo)&&oct(saved.hi)&&saved.lo<=saved.hi){ settings.from=12*(saved.lo+1); settings.to=12*(saved.hi+1)+11; }   // older builds saved whole octaves
       var key=function(m){return Number.isInteger(m)&&m>=LOW&&m<=TOP};
       if(key(saved.from)&&key(saved.to)&&saved.from<=saved.to){ settings.from=saved.from; settings.to=saved.to; }
-      settings.pets=saved.pets===true; settings.sharps=saved.sharps!==false;
+      settings.pets=saved.pets===true; settings.sharps=saved.sharps!==false; settings.skipLow=saved.skipLow!==false;
     }
   }catch(e){}
   if(settings.mode==="mine"&&!settings.loadout) settings.mode="piano";
@@ -386,7 +389,8 @@ body.bubbles #replay{--base:var(--bfill);--drop:color-mix(in srgb,var(--btext) 4
   var NAMES=["C","C#","D","D#","E","F","F#","G","G#","A","A#","B"];
   function noteName(m){ return NAMES[m%12]+(Math.floor(m/12)-1) }
   function isBlack(m){ return [1,3,6,8,10].indexOf(m%12)>=0 }
-  function allowed(snd,m){ return (settings.sharps||!isBlack(m))&&(!snd.range||(m>=snd.range[0]&&m<=snd.range[1]))&&(!settings.pets||m<=PET_TOP) }
+  function lowest(snd){ return snd.id==="pure"?48:snd.id==="original"?36:24 }   // C3, C2, C1
+  function allowed(snd,m){ return (!settings.skipLow||m>=lowest(snd))&&(settings.sharps||!isBlack(m))&&(!snd.range||(m>=snd.range[0]&&m<=snd.range[1]))&&(!settings.pets||m<=PET_TOP) }
   function octavesFor(snd,s,from,to){
     var r=[];
     for(var o=OCT_MIN;o<=OCT_MAX;o++){ var m=12*(o+1)+s; if(m>=from&&m<=to&&allowed(snd,m)) r.push(o); }
@@ -462,7 +466,7 @@ body.bubbles #replay{--base:var(--bfill);--drop:color-mix(in srgb,var(--btext) 4
   // high notes are turned down, more the higher they go (computer tones most)
   function soften(pick){
     var up=Math.max(0,pick.midi-72);              // semitones above C5
-    var db=Math.min(10,up*0.35)+(pick.sound.synth?Math.min(4,up*0.2):0);
+    var db=Math.min(5,up*0.15)+(pick.sound.synth?Math.min(2,up*0.08):0);
     return Math.pow(10,-db/20);
   }
   function nearest(id,midi){
@@ -784,7 +788,7 @@ body.bubbles #replay{--base:var(--bfill);--drop:color-mix(in srgb,var(--btext) 4
     return have+"/"+total;
   }
   function showRange(){
-    $("sharps").checked=settings.sharps;
+    $("sharps").checked=settings.sharps; $("skipLow").checked=settings.skipLow;
     NOTES.forEach(function(n){ if(!n.w) keyEls[n.n].classList.toggle("off",!settings.sharps) });
     $("from").value=settings.from; $("to").value=settings.to; $("pets").checked=settings.pets;
     small();
@@ -812,6 +816,7 @@ body.bubbles #replay{--base:var(--bfill);--drop:color-mix(in srgb,var(--btext) 4
   $("to").addEventListener("change",function(){ var m=+this.value; setRange(Math.min(settings.from,m),m) });
   $("regular").addEventListener("click",function(){ setRange(24,107) });
   $("sharps").addEventListener("change",function(){ settings.sharps=this.checked; setRange(settings.from,settings.to) });
+  $("skipLow").addEventListener("change",function(){ settings.skipLow=this.checked; setRange(settings.from,settings.to) });
   $("pets").addEventListener("change",function(){ settings.pets=this.checked; setRange(settings.from,settings.to) });
   showRange();
   Array.prototype.forEach.call(document.querySelectorAll(".ver"),function(e){ e.textContent="Build "+BUILD });
