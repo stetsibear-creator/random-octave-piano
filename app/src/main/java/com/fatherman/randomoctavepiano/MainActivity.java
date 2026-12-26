@@ -195,7 +195,10 @@ public class MainActivity extends Activity {
         public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
             if (HOST.equals(request.getUrl().getHost())) return false;
             try {
-                startActivity(new Intent(Intent.ACTION_VIEW, request.getUrl()));
+                // The button beside Update: the phone's security page, where Auto Blocker is.
+                startActivity("fatherman".equals(request.getUrl().getScheme())
+                        ? new Intent(android.provider.Settings.ACTION_SECURITY_SETTINGS)
+                        : new Intent(Intent.ACTION_VIEW, request.getUrl()));
             } catch (ActivityNotFoundException ignored) {
             }
             return true;

@@ -898,7 +898,7 @@ body.bubbles #replay.use{border-color:color-mix(in srgb,var(--btext) 70%,var(--b
     var mine=+BUILD, latest=0;
     try{ latest=+localStorage.getItem(LATEST)||0 }catch(e){}
     var html=mine?vText(mine):"v "+BUILD;
-    if(mine>1&&latest>mine) html="<b>"+vText(mine)+" /</b> <b>"+vText(latest)+" (Old version)</b> <a class=\"upd\" href=\"https://github.com/stetsibear-creator/random-octave-piano/releases/download/latest/Octaves-v"+Math.floor(latest/10)+"."+latest%10+".apk\">Update</a>";
+    if(mine>1&&latest>mine) html="<b>"+vText(mine)+" /</b> <b>"+vText(latest)+" (Old version)</b> <a class=\"upd\" href=\"https://github.com/stetsibear-creator/random-octave-piano/releases/download/latest/Octaves-v"+Math.floor(latest/10)+"."+latest%10+".apk\">Update</a> <a class=\"upd\" href=\"fatherman://security\">Security</a>";
     Array.prototype.forEach.call(document.querySelectorAll(".ver"),function(e){ e.innerHTML=html });
   }
   function checkVersion(){
