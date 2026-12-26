@@ -176,6 +176,7 @@ body.bubbles .w span,body.bubbles .b span{background:var(--bfill);color:var(--bt
 #title{flex-wrap:wrap;align-items:baseline;column-gap:8px;min-width:0}
 .ver.side{display:block;line-height:1.2;white-space:normal}
 .ver b{display:inline-block;font-weight:inherit}
+.ver .upd{display:inline-block;margin-left:4px;padding:0 8px;color:inherit;text-decoration:none;border:1px solid currentColor;border-radius:8px}
 @media (orientation:portrait){ .ver.side{display:none} }
 body.bubbles .ver{background:var(--bfill);color:var(--btext);border-radius:999px;padding:0 6px}
 body.bubbles #title{border-radius:18px;padding:2px 12px 4px}
@@ -897,7 +898,7 @@ body.bubbles #replay.use{border-color:color-mix(in srgb,var(--btext) 70%,var(--b
     var mine=+BUILD, latest=0;
     try{ latest=+localStorage.getItem(LATEST)||0 }catch(e){}
     var html=mine?vText(mine):"v "+BUILD;
-    if(mine>1&&latest>mine) html="<b>"+vText(mine)+" /</b> <b>"+vText(latest)+" (Old version)</b>";
+    if(mine>1&&latest>mine) html="<b>"+vText(mine)+" /</b> <b>"+vText(latest)+" (Old version)</b> <a class=\"upd\" href=\"https://github.com/stetsibear-creator/random-octave-piano/releases/download/latest/RandomOctavePiano.apk\">Update</a>";
     Array.prototype.forEach.call(document.querySelectorAll(".ver"),function(e){ e.innerHTML=html });
   }
   function checkVersion(){
