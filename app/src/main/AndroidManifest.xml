@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- No permissions: the piano and every sound are inside the app. -->
+    <!-- The piano and every sound are inside the app. Internet is only for checking the newest version. -->
+    <uses-permission android:name="android.permission.INTERNET" />
     <application
         android:label="Octaves"
         android:icon="@mipmap/ic_launcher"

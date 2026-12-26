@@ -1,6 +1,6 @@
 # Octaves (Random Octave Piano)
 
-Each key plays the right note in a random octave. Upright or sideways, full screen, works with no internet.
+Each key plays the right note in a random octave. Upright or sideways, full screen, works with no internet (internet is only used to check for a newer version). Settings can be saved to a file and restored under the gear, Backup.
 
 ## Install on your phone
 1. Open this repo's **Releases** page in your phone's browser (sign in to GitHub).

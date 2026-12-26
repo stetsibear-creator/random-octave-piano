@@ -64,7 +64,7 @@ header{display:grid;grid-template-columns:196px minmax(0,1fr) 196px;grid-templat
   #gear{grid-area:gear;justify-self:end;width:64px;height:64px;border-radius:16px}
   #gear svg{width:34px;height:34px}
   header .ctl{min-width:0;height:72px;font-size:1.3rem;border-radius:16px;padding:0 6px}
-  #title{display:block;grid-area:title;align-self:center;margin:0;font-size:2rem}
+  #title{display:flex;grid-area:title;align-self:center;margin:0;font-size:2rem}
   .read{display:flex;flex-direction:column;justify-content:center;min-height:0;container-type:size}
   #out{font-size:min(46cqw,66cqh);line-height:1;white-space:nowrap}
   .read.msg #out{font-size:min(46cqw,50cqh)}   /* room for the game's line */
@@ -117,6 +117,15 @@ details p{margin:0 0 10px;overflow-wrap:anywhere}
 .group[open]>summary::after{content:"\25B4"}
 .group[open]{padding-bottom:12px}
 
+#gBackup .ctl{display:block;width:100%;margin-top:8px}
+#gBackup .seg .ctl{flex:1}
+.ctl.yes{background:#2e8b57;border-color:#1f6b41;color:#fff}
+.warn{color:#c0453b;font-weight:700;margin:0;font-size:.95rem}
+#ask{margin-top:10px;padding:10px;border:1px solid var(--line);border-radius:10px}
+#bkMsg{margin:8px 0 0;text-align:center;font-weight:700;font-size:.95rem}
+#bkMsg:empty{display:none}
+#bkMsg.bad{color:#c0453b}
+
 /* custom colours: every bit of text sits in a snug round bubble */
 body.bubbles #title,body.bubbles #out,body.bubbles #inst,body.bubbles #sub,body.bubbles #hz{
   width:fit-content;max-width:100%;margin-left:auto;margin-right:auto;background:var(--bfill);color:var(--btext);
@@ -164,10 +173,14 @@ body.bubbles .w span,body.bubbles .b span{background:var(--bfill);color:var(--bt
 .dirs .ctl{min-width:0;padding:0;font-size:1.3rem}
 #low{color:#c0453b;font-size:.9rem;margin:6px 0}
 .ver{font-size:.75rem;font-weight:600;color:var(--muted);letter-spacing:0;white-space:nowrap}
-#title .ver{margin-left:8px}
-.ver.side{display:block;line-height:1.1}
+#title{flex-wrap:wrap;align-items:baseline;column-gap:8px;min-width:0}
+.ver.side{display:block;line-height:1.2;white-space:normal}
+.ver b{display:inline-block;font-weight:inherit}
 @media (orientation:portrait){ .ver.side{display:none} }
 body.bubbles .ver{background:var(--bfill);color:var(--btext);border-radius:999px;padding:0 6px}
+body.bubbles #title{border-radius:18px;padding:2px 12px 4px}
+body.bubbles .ver.side{width:fit-content;margin:0 auto}
+body.bubbles #title .ver{padding:0}
 /* Replay: its colour drops while the sound plays; in the game it gets a gold border */
 #replay{--base:var(--panel);--drop:color-mix(in srgb,var(--accent) 60%,var(--panel))}
 body.bubbles #replay{--base:var(--bfill);--drop:color-mix(in srgb,var(--btext) 40%,var(--bfill))}
@@ -266,6 +279,17 @@ body.bubbles #replay.use{border-color:color-mix(in srgb,var(--btext) 70%,var(--b
       <div id="wheelBox"><canvas id="wheel" width="440" height="440" aria-label="Color wheel"></canvas><div id="dot"></div></div>
       <label class="bar">Darkness<input type="range" id="val" min="0" max="100"></label>
     </div>
+    </details>
+    <details class="group" id="gBackup" hidden>
+      <summary>Backup</summary>
+    <button class="ctl yes" type="button" id="bkSave">Save to a file</button>
+    <button class="ctl" type="button" id="bkRestore">Restore from a file</button>
+    <button class="ctl" type="button" id="bkUndo" hidden>Undo restore</button>
+    <div id="ask" hidden>
+      <p class="warn" id="askText"></p>
+      <div class="seg"><button class="ctl" type="button" id="askNo">Cancel</button><button class="ctl yes" type="button" id="askYes">Replace</button></div>
+    </div>
+    <p id="bkMsg" role="status"></p>
     </details>
     <details>
       <summary>Sound credits</summary>
@@ -866,7 +890,28 @@ body.bubbles #replay.use{border-color:color-mix(in srgb,var(--btext) 70%,var(--b
   $("skipLow").addEventListener("change",function(){ settings.skipLow=this.checked; setRange(settings.from,settings.to) });
   $("pets").addEventListener("change",function(){ settings.pets=this.checked; setRange(settings.from,settings.to) });
   showRange();
-  Array.prototype.forEach.call(document.querySelectorAll(".ver"),function(e){ e.textContent="v "+(+BUILD?Math.floor(BUILD/10)+"."+BUILD%10:BUILD) });
+  // ---- version at the top: this one, and the newest released one when this one is behind
+  var LATEST="rop.latest", RELEASE="https://api.github.com/repos/stetsibear-creator/random-octave-piano/releases/latest";
+  function vText(n){ return "v "+Math.floor(n/10)+"."+n%10 }
+  function showVersion(){
+    var mine=+BUILD, latest=0;
+    try{ latest=+localStorage.getItem(LATEST)||0 }catch(e){}
+    var html=mine?vText(mine):"v "+BUILD;
+    if(mine>1&&latest>mine) html="<b>"+vText(mine)+" /</b> <b>"+vText(latest)+" (Old version)</b>";
+    Array.prototype.forEach.call(document.querySelectorAll(".ver"),function(e){ e.innerHTML=html });
+  }
+  function checkVersion(){
+    if(!(+BUILD>1)) return;   // built on a computer, not a release
+    fetch(RELEASE,{cache:"no-store"})
+      .then(function(r){ if(!r.ok) throw new Error(r.status); return r.json() })
+      .then(function(d){
+        var m=/- build (\d+)\s*$/.exec(d.name||"");
+        if(m){ localStorage.setItem(LATEST,m[1]); showVersion(); }
+      })
+      .catch(function(){});   // offline: keep the last one found
+  }
+  showVersion(); checkVersion();
+  document.addEventListener("visibilitychange",function(){ if(!document.hidden) checkVersion() });
   function openPanel(on){
     stopAll(); document.body.classList.toggle("open",on);
     if(on) Array.prototype.forEach.call(document.querySelectorAll(".group"),function(g){ g.open=false }); (on?$("close"):$("gear")).focus({preventScroll:true});
@@ -1018,6 +1063,77 @@ body.bubbles #replay.use{border-color:color-mix(in srgb,var(--btext) 70%,var(--b
   // the app tells the page how much of the screen the camera takes
   window.cut=function(t,r,b,l){ [["top",t],["right",r],["bottom",b],["left",l]].forEach(function(x){ document.documentElement.style.setProperty("--cut-"+x[0],x[1]+"px") }) };
   applyNames();
+
+  // ---- backup: everything that can be set, in one file
+  var APP="com.fatherman.randomoctavepiano", UNDO="rop.undo.v1", pending=null;
+  // the settings inside a backup file, or null if any part of it is wrong
+  function readBackup(text){
+    try{
+      var f=JSON.parse(text), s=f.settings, L=s.look;
+      var flag=function(v){ return typeof v==="boolean" };
+      var whole=function(v,a,b){ return Number.isInteger(v)&&v>=a&&v<=b };
+      var ids=function(a){ return Array.isArray(a)&&a.length>0&&a.every(function(id){ return SOUNDS.some(function(x){ return x.id===id }) }) };
+      var color=function(c){ return typeof c==="string"&&isColor(c) };
+      if(f.app!==APP||f.format!==1||isNaN(Date.parse(f.saved))) return null;
+      if(["piano","pure","mine"].indexOf(s.mode)<0||!(s.loadout===null||ids(s.loadout))||(s.mode==="mine"&&!s.loadout)) return null;
+      if(![s.names,s.sharps,s.skipLow,s.pets,L.bgOn,L.textOn].every(flag)) return null;
+      if(!whole(s.from,LOW,TOP)||!whole(s.to,s.from,TOP)||GAPS.indexOf(s.gap)<0) return null;
+      if(!whole(L.n,1,6)||!whole(L.dir,0,8)||["line","circle","sweep"].indexOf(L.shape)<0) return null;
+      if(!Array.isArray(L.colors)||L.colors.length!==6||!L.colors.every(color)||![L.text,L.fill,L.line].every(color)) return null;
+      return {saved:new Date(f.saved),settings:{
+        sounds:s.mode==="mine"?s.loadout.slice():[s.mode],mode:s.mode,loadout:s.loadout,names:s.names,from:s.from,to:s.to,
+        pets:s.pets,sharps:s.sharps,skipLow:s.skipLow,gap:s.gap,
+        look:{bgOn:L.bgOn,textOn:L.textOn,n:L.n,shape:L.shape,dir:L.dir,colors:L.colors.slice(),text:L.text,fill:L.fill,line:L.line}}};
+    }catch(e){ return null; }
+  }
+  function makeBackup(when){ return JSON.stringify({app:APP,format:1,saved:when.toISOString(),settings:settings},null,1) }
+  function two(n){ return (n<10?"0":"")+n }
+  function bkSay(text,bad){ $("bkMsg").textContent=text; $("bkMsg").classList.toggle("bad",!!bad) }
+  function hasUndo(){ try{ return !!localStorage.getItem(UNDO) }catch(e){ return false } }
+  function unask(){ pending=null; $("ask").hidden=true; }
+  function ask(text,yes){ pending=yes; bkSay(""); $("askText").textContent=text; $("ask").hidden=false; $("ask").scrollIntoView({block:"nearest"}); }
+  // one write, so it is all or nothing; the page then starts again with the new settings
+  function replaceAll(next,undo,done){
+    try{
+      if(undo) localStorage.setItem(UNDO,undo);
+      localStorage.setItem(STORE,JSON.stringify(next));
+      if(!undo) localStorage.removeItem(UNDO);
+      sessionStorage.setItem("rop.done",done);
+    }catch(e){ bkSay("Couldn't restore. Nothing was changed.",true); return; }
+    location.reload();
+  }
+  // the app calls these after the phone's file screens
+  window.backupSaved=function(ok){ bkSay(ok?"Saved":"Couldn't save the file.",!ok) };
+  window.backupOpened=function(text){
+    openPanel(true); $("gBackup").open=true; unask();
+    var b=text===null?null:readBackup(text);
+    if(!b){ bkSay("Not an Octaves backup file. Nothing was changed.",true); return; }
+    var when=b.saved.toLocaleString("en-US",{month:"short",day:"numeric",year:"numeric",hour:"numeric",minute:"2-digit"});
+    ask("Replace all your settings with the file from "+when+"?",function(){ replaceAll(b.settings,JSON.stringify(settings),"Restored") });
+  };
+  if(window.AndroidFiles){
+    $("gBackup").hidden=false;
+    $("bkUndo").hidden=!hasUndo();
+    $("bkSave").addEventListener("click",function(){
+      unask(); bkSay("");
+      var d=new Date();
+      AndroidFiles.save("Octaves backup "+d.getFullYear()+"-"+two(d.getMonth()+1)+"-"+two(d.getDate())+" "+two(d.getHours())+"."+two(d.getMinutes())+".json",makeBackup(d));
+    });
+    $("bkRestore").addEventListener("click",function(){ unask(); bkSay(""); AndroidFiles.open(); });
+    $("bkUndo").addEventListener("click",function(){
+      ask("Go back to your settings from before the restore? Changes made since then are lost.",function(){
+        var old=null;
+        try{ old=JSON.parse(localStorage.getItem(UNDO)) }catch(e){}
+        if(old) replaceAll(old,null,"Restore undone"); else { unask(); bkSay("Nothing to undo.",true); }
+      });
+    });
+    $("askNo").addEventListener("click",unask);
+    $("askYes").addEventListener("click",function(){ if(pending) pending() });
+  }
+  try{
+    var done=sessionStorage.getItem("rop.done");
+    if(done){ sessionStorage.removeItem("rop.done"); openPanel(true); $("gBackup").open=true; bkSay(done); }
+  }catch(e){}
   preload().catch(function(){ say("Some sounds didn't load. Check your connection.") });
 })();
 </script>
