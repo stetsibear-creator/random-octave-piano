@@ -381,11 +381,60 @@ body.bubbles #replay.use{border-color:color-mix(in srgb,var(--btext) 70%,var(--b
 
   function audio(){
     if(!ctx){
-      var AC=window.AudioContext||window.webkitAudioContext;
-      ctx=new AC({latencyHint:"interactive"});
-      bus=output(ctx);
+      if(window.NativeAudio){
+        ctx=quickContext(window.NativeAudio);
+        bus=ctx.createGain(); bus.gain.value=0.8; bus.connect(ctx.destination);
+      }else{
+        var AC=window.AudioContext||window.webkitAudioContext;
+        ctx=new AC({latencyHint:"interactive"});
+        bus=output(ctx);
+      }
     }
     return ctx;
+  }
+
+  // In the Android app the sound goes out through Android's own quick output (Sound.java), because the
+  // page's sound engine holds it back about 0.2 s. This offers the same few calls, so the rest is unchanged.
+  // (Sound.java also does what output() below does: soft top, rounded peaks.)
+  function quickContext(N){
+    var rate=N.rate(), ids=0, reader=new OfflineAudioContext(1,1,rate);
+    function param(id){
+      return { set value(x){ N.value(id,x) },
+        setValueAtTime:function(x,t){ N.auto(id,0,x,t,0) },
+        linearRampToValueAtTime:function(x,t){ N.auto(id,1,x,t,0) },
+        exponentialRampToValueAtTime:function(x,t){ N.auto(id,2,x,t,0) },
+        setTargetAtTime:function(x,t,tau){ N.auto(id,3,x,t,tau) } };
+    }
+    function node(){ var id=++ids; return { id:id, connect:function(to){ N.connect(id,to.id) } }; }
+    function send(b){   // a recording, handed to Android once
+      if(!b.nid){
+        var d=b.getChannelData(0), p=new Int16Array(d.length), s="";
+        for(var i=0;i<d.length;i++) p[i]=Math.max(-1,Math.min(1,d[i]))*32767;
+        var u=new Uint8Array(p.buffer);
+        for(var j=0;j<u.length;j+=32768) s+=String.fromCharCode.apply(null,u.subarray(j,j+32768));
+        b.nid=++ids; N.buffer(b.nid,btoa(s));
+      }
+      return b.nid;
+    }
+    return {
+      state:"running", resume:function(){}, destination:{id:0}, upload:send,
+      get currentTime(){ return N.now() },
+      decodeAudioData:function(data,ok,bad){ reader.decodeAudioData(data,ok,bad) },
+      createBuffer:function(channels,length,sr){ return reader.createBuffer(channels,length,sr) },
+      createGain:function(){ var n=node(); n.gain=param(n.id); return n },
+      createBufferSource:function(){
+        var n=node(); n.buffer=null; n.playbackRate={value:1}; n.loop=false; n.loopStart=0; n.loopEnd=0;
+        n.start=function(when,offset){ N.start(n.id,when||0,offset||0,send(n.buffer),n.playbackRate.value,n.loop,n.loopStart,n.loopEnd) };
+        n.stop=function(t){ N.stop(n.id,t||N.now()) };
+        return n;
+      },
+      createOscillator:function(){
+        var n=node(); n.type="sine"; n.frequency={value:440};
+        n.start=function(when){ N.tone(n.id,n.type==="triangle",n.frequency.value,when||0) };
+        n.stop=function(t){ N.stop(n.id,t||N.now()) };
+        return n;
+      }
+    };
   }
 
   // One note passes through exactly as measured. Several keys at once are turned down, and only peaks
@@ -418,7 +467,7 @@ body.bubbles #replay.use{border-color:color-mix(in srgb,var(--btext) 70%,var(--b
     if(!buffers[key]){
       buffers[key]=pack(id)
         .then(function(p){ return new Promise(function(res,rej){ audio().decodeAudioData(bytes(p[midi]),res,rej) }); })
-        .then(function(b){ buffers[key].buffer=b; return b; });
+        .then(function(b){ if(ctx.upload) ctx.upload(b); buffers[key].buffer=b; return b; });
       buffers[key].catch(function(){ delete buffers[key]; });
     }
     return buffers[key];

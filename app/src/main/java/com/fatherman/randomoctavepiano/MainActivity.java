@@ -35,6 +35,7 @@ import java.util.Locale;
 public class MainActivity extends Activity {
     private static final String HOST = "appassets.androidplatform.net";
     private WebView web;
+    private Sound sound;
     private String cut = "";
     private static final int SAVE = 1, OPEN = 2, BIGGEST = 200_000;
     private String toSave;          // the backup waiting for the person to choose where it goes
@@ -62,6 +63,8 @@ public class MainActivity extends Activity {
         web.setBackgroundColor(getColor(R.color.page));
         web.setWebViewClient(new LocalFiles());
         web.addJavascriptInterface(new Files(), "AndroidFiles");
+        sound = new Sound(this);
+        web.addJavascriptInterface(sound, "NativeAudio");
         if (state != null) toSave = state.getString("toSave");
 
         // Use the whole screen. The page is told how big the camera strip is, so its background fills it.
@@ -220,16 +223,19 @@ public class MainActivity extends Activity {
     protected void onPause() {
         super.onPause();
         web.onPause();
+        sound.pause();
     }
 
     @Override
     protected void onResume() {
         super.onResume();
         web.onResume();
+        sound.resume();
     }
 
     @Override
     protected void onDestroy() {
+        sound.pause();
         web.destroy();
         super.onDestroy();
     }
